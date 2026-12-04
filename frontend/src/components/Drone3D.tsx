@@ -10,7 +10,7 @@ type PartSpec = {
   title: string;
   sub: string;
   to: string;
-  offsetY: number;
+  offset: [number, number, number];
   side: 'left' | 'right';
   topPct: number;
   anchorBias?: [number, number, number];
@@ -18,15 +18,25 @@ type PartSpec = {
 
 const PARTS: PartSpec[] = [
   {
-    key: 'Motor_Rotor',
+    key: 'Motor_Top',
     num: 1,
     title: 'Пропелери',
     sub: 'Тяга та баланс',
     to: '/catalog?category=props',
-    offsetY: 0.95,
+    offset: [0, 0.95, 0],
     side: 'right',
-    topPct: 16,
+    topPct: 10,
     anchorBias: [0.35, 0, -0.25],
+  },
+  {
+    key: 'Battery_Pack',
+    num: 6,
+    title: 'Акумулятор',
+    sub: 'LiPo 6S · XT60',
+    to: '/catalog?category=batteries',
+    offset: [-0.25, 1.05, 0.2],
+    side: 'left',
+    topPct: 12,
   },
   {
     key: 'Controller_Top',
@@ -34,19 +44,19 @@ const PARTS: PartSpec[] = [
     title: 'Польотний контролер',
     sub: 'Мозок і верхня дека',
     to: '/catalog?category=flight-controllers',
-    offsetY: 0.52,
+    offset: [0, 0.55, 0],
     side: 'left',
-    topPct: 20,
+    topPct: 38,
   },
   {
-    key: 'Motor_Top',
+    key: 'Motor_Rotor',
     num: 3,
     title: 'Мотори',
     sub: 'Безколекторні 4×',
     to: '/catalog?category=motors',
-    offsetY: 0.22,
+    offset: [0, 0.28, 0],
     side: 'right',
-    topPct: 48,
+    topPct: 44,
     anchorBias: [0.38, 0, 0.25],
   },
   {
@@ -55,23 +65,67 @@ const PARTS: PartSpec[] = [
     title: 'Рама',
     sub: 'Карбоновий каркас',
     to: '/catalog?category=frames',
-    offsetY: 0,
+    offset: [0, 0, 0],
     side: 'left',
-    topPct: 62,
+    topPct: 68,
   },
   {
     key: 'Electronics',
     num: 5,
-    title: 'Електроніка / ESC',
+    title: 'ESC / Електроніка',
     sub: 'Регулятори й живлення',
     to: '/catalog?category=esc',
-    offsetY: -0.46,
+    offset: [0, -0.45, 0],
     side: 'right',
-    topPct: 78,
+    topPct: 76,
   },
 ];
 
 type Anchor2D = { x: number; y: number; visible: boolean };
+
+function createBatteryMesh(): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'Battery_Pack';
+
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1b202b, roughness: 0.45, metalness: 0.2 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.35, metalness: 0.1 });
+  const xtMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4, metalness: 0.15 });
+  const wireRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
+  const wireBlackMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.5 });
+
+  // Основний LiPo блок
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.28), bodyMat);
+  group.add(body);
+
+  // Фірмова смужка
+  const band = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.226, 0.286), accentMat);
+  band.position.x = -0.06;
+  group.add(band);
+
+  // Балансувальний роз'єм
+  const bal = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.1), new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.5 }));
+  bal.position.set(0.24, -0.04, -0.07);
+  group.add(bal);
+
+  // Силові дроти + XT60
+  const wireR = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.16, 10), wireRedMat);
+  wireR.rotation.z = Math.PI / 2;
+  wireR.position.set(0.29, 0.02, 0.04);
+  group.add(wireR);
+
+  const wireB = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.16, 10), wireBlackMat);
+  wireB.rotation.z = Math.PI / 2;
+  wireB.position.set(0.29, 0.02, 0.08);
+  group.add(wireB);
+
+  const xt60 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.055, 0.09), xtMat);
+  xt60.position.set(0.39, 0.02, 0.06);
+  group.add(xt60);
+
+  // Початково розташовуємо на верхній деці рами
+  group.position.set(0, 0.18, 0);
+  return group;
+}
 
 export default function Drone3D() {
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -83,7 +137,7 @@ export default function Drone3D() {
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [anchors, setAnchors] = useState<Record<string, Anchor2D>>({});
-  const [stageSize, setStageSize] = useState({ w: 744, h: 480 });
+  const [stageSize, setStageSize] = useState({ w: 860, h: 580 });
 
   useEffect(() => { explodeRef.current = explode; }, [explode]);
   useEffect(() => { hoveredRef.current = hovered; }, [hovered]);
@@ -97,11 +151,11 @@ export default function Drone3D() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.25;
+    renderer.toneMappingExposure = 1.45;
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(36, stage.clientWidth / Math.max(1, stage.clientHeight), 0.1, 100);
-    camera.position.set(2.9, 1.85, 3.25);
+    const camera = new THREE.PerspectiveCamera(35, stage.clientWidth / Math.max(1, stage.clientHeight), 0.1, 100);
+    camera.position.set(2.85, 1.72, 3.15);
 
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = true;
@@ -109,30 +163,30 @@ export default function Drone3D() {
     controls.enableZoom = false;
     controls.enablePan = false;
     controls.autoRotate = true;
-    controls.autoRotateSpeed = 0.9;
-    controls.minPolarAngle = 0.35;
-    controls.maxPolarAngle = Math.PI * 0.62;
+    controls.autoRotateSpeed = 0.75;
+    controls.minPolarAngle = 0.3;
+    controls.maxPolarAngle = Math.PI * 0.65;
 
     const stopAuto = () => { controls.autoRotate = false; };
     controls.addEventListener('start', stopAuto);
 
-    // Студійне освітлення під темний/світлий інтерфейс
-    scene.add(new THREE.AmbientLight(0xffffff, 1.35));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.4);
+    // Посилене студійне освітлення для виразного карбону й металу на темному фоні
+    scene.add(new THREE.AmbientLight(0xffffff, 1.7));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 3.1);
     keyLight.position.set(4, 6, 4);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x60a5fa, 1.6);
+    const rimLight = new THREE.DirectionalLight(0x60a5fa, 2.2);
     rimLight.position.set(-4, 3, -3);
     scene.add(rimLight);
 
-    const fillLight = new THREE.DirectionalLight(0xfbbf24, 0.7);
-    fillLight.position.set(0, -4, 3);
+    const fillLight = new THREE.DirectionalLight(0xf97316, 1.1);
+    fillLight.position.set(1, -3, 3);
     scene.add(fillLight);
 
     const resize = () => {
       const w = stage.clientWidth;
-      const h = Math.max(360, stage.clientHeight);
+      const h = Math.max(380, stage.clientHeight);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
@@ -146,7 +200,7 @@ export default function Drone3D() {
       spec: PartSpec;
       node: THREE.Object3D;
       basePos: THREE.Vector3;
-      localUp: THREE.Vector3;
+      localOffset: THREE.Vector3;
       localCenter: THREE.Vector3;
       meshes: THREE.Mesh[];
     };
@@ -154,8 +208,42 @@ export default function Drone3D() {
     const modelGroup = new THREE.Group();
     scene.add(modelGroup);
 
-    let currentExplode = 0; // Починаємо зібраним і плавно розбираємо при завантаженні
+    let currentExplode = 0;
     let disposed = false;
+
+    const registerTracked = (spec: PartSpec, node: THREE.Object3D) => {
+      const basePos = node.position.clone();
+      const parentMat = new THREE.Matrix4();
+      if (node.parent) parentMat.copy(node.parent.matrixWorld);
+      const invParent = parentMat.clone().invert();
+
+      const worldOffset = new THREE.Vector3(...spec.offset);
+      const p0 = new THREE.Vector3(0, 0, 0).applyMatrix4(invParent);
+      const p1 = worldOffset.applyMatrix4(invParent);
+      const localOffset = p1.sub(p0);
+
+      const nodeBox = new THREE.Box3().setFromObject(node);
+      const worldCenter = nodeBox.getCenter(new THREE.Vector3());
+      const nodeSize = nodeBox.getSize(new THREE.Vector3());
+      if (spec.anchorBias) {
+        worldCenter.x += spec.anchorBias[0] * nodeSize.x;
+        worldCenter.y += spec.anchorBias[1] * nodeSize.y;
+        worldCenter.z += spec.anchorBias[2] * nodeSize.z;
+      }
+      node.updateMatrixWorld(true);
+      const localCenter = node.worldToLocal(worldCenter.clone());
+
+      const meshes: THREE.Mesh[] = [];
+      node.traverse((ch) => {
+        if ((ch as THREE.Mesh).isMesh) {
+          const m = ch as THREE.Mesh;
+          if (m.material) m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone();
+          meshes.push(m);
+        }
+      });
+
+      tracked.push({ spec, node, basePos, localOffset, localCenter, meshes });
+    };
 
     const loader = new GLTFLoader();
     loader.load(
@@ -167,53 +255,20 @@ export default function Drone3D() {
         const size = box.getSize(new THREE.Vector3());
         const center = box.getCenter(new THREE.Vector3());
         const maxDim = Math.max(size.x, size.y, size.z) || 1;
-        const scale = 2.75 / maxDim;
+        const scale = 3.55 / maxDim;
 
         root.scale.setScalar(scale);
         root.position.sub(center.multiplyScalar(scale));
         modelGroup.add(root);
+
+        // Додаємо 3D-акумулятор у загальну групу
+        const battery = createBatteryMesh();
+        modelGroup.add(battery);
         modelGroup.updateMatrixWorld(true);
 
-        const worldUp = new THREE.Vector3(0, 1, 0);
         for (const spec of PARTS) {
-          const node = root.getObjectByName(spec.key);
-          if (!node) continue;
-
-          const basePos = node.position.clone();
-          const parentMat = new THREE.Matrix4();
-          if (node.parent) parentMat.copy(node.parent.matrixWorld);
-          const invParent = parentMat.clone().invert();
-          // Переводимо світовий вектор (0, 1, 0) у локальний простір батьківського вузла
-          const originWorld = new THREE.Vector3(0, 0, 0).applyMatrix4(parentMat);
-          const upWorld = worldUp.clone().applyMatrix4(parentMat);
-          void originWorld;
-          void upWorld;
-
-          const p0 = new THREE.Vector3(0, 0, 0).applyMatrix4(invParent);
-          const p1 = worldUp.clone().applyMatrix4(invParent);
-          const localUp = p1.sub(p0);
-
-          const nodeBox = new THREE.Box3().setFromObject(node);
-          const worldCenter = nodeBox.getCenter(new THREE.Vector3());
-          const nodeSize = nodeBox.getSize(new THREE.Vector3());
-          if (spec.anchorBias) {
-            worldCenter.x += spec.anchorBias[0] * nodeSize.x;
-            worldCenter.y += spec.anchorBias[1] * nodeSize.y;
-            worldCenter.z += spec.anchorBias[2] * nodeSize.z;
-          }
-          node.updateMatrixWorld(true);
-          const localCenter = node.worldToLocal(worldCenter.clone());
-
-          const meshes: THREE.Mesh[] = [];
-          node.traverse((ch) => {
-            if ((ch as THREE.Mesh).isMesh) {
-              const m = ch as THREE.Mesh;
-              if (m.material) m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone();
-              meshes.push(m);
-            }
-          });
-
-          tracked.push({ spec, node, basePos, localUp, localCenter, meshes });
+          const node = spec.key === 'Battery_Pack' ? battery : root.getObjectByName(spec.key);
+          if (node) registerTracked(spec, node);
         }
 
         setLoaded(true);
@@ -233,14 +288,14 @@ export default function Drone3D() {
       currentExplode += (explodeRef.current - currentExplode) * 0.085;
 
       for (const item of tracked) {
-        item.node.position.copy(item.basePos).addScaledVector(item.localUp, item.spec.offsetY * currentExplode);
+        item.node.position.copy(item.basePos).addScaledVector(item.localOffset, currentExplode);
 
         const isHov = hoveredRef.current === item.spec.key;
         for (const m of item.meshes) {
           const mats = Array.isArray(m.material) ? m.material : [m.material];
           for (const mat of mats) {
             if ('emissive' in mat && mat instanceof THREE.MeshStandardMaterial) {
-              mat.emissive.setHex(isHov ? 0x1d4ed8 : 0x000000);
+              mat.emissive.setHex(isHov ? 0xf97316 : 0x000000);
               mat.emissiveIntensity = isHov ? 0.55 : 0;
             }
           }
@@ -250,7 +305,6 @@ export default function Drone3D() {
       controls.update();
       renderer.render(scene, camera);
 
-      // Проєктуємо 3D-центри компонентів у 2D кожні 2 кадри для плавних виносок без зайвого ре-рендеру
       frame++;
       if (tracked.length && (frame % 2 === 0 || Math.abs(explodeRef.current - currentExplode) > 0.01)) {
         const w = stage.clientWidth;
@@ -283,7 +337,7 @@ export default function Drone3D() {
   const isExploded = explode > 0.5;
 
   return (
-    <div className="anatomy">
+    <div className="drone3d__wrap">
       <div className="drone3d__stage" ref={stageRef}>
         <canvas ref={canvasRef} className="drone3d__canvas" />
 
@@ -296,15 +350,14 @@ export default function Drone3D() {
           <img src="/images/drone-exploded.jpg" alt="Розібраний FPV-дрон" className="drone3d__fallback" />
         )}
 
-        {/* Динамічні SVG-виноски від карток до 3D-вузлів */}
         {loaded && (
           <svg className="drone3d__leaders" viewBox={`0 0 ${stageSize.w} ${stageSize.h}`} aria-hidden="true">
             {PARTS.map((p) => {
               const a = anchors[p.key];
               if (!a || !a.visible) return null;
-              const startX = p.side === 'left' ? 196 : stageSize.w - 196;
+              const startX = p.side === 'left' ? 198 : stageSize.w - 198;
               const startY = (p.topPct / 100) * stageSize.h + 22;
-              const elbowX = p.side === 'left' ? startX + 36 : startX - 36;
+              const elbowX = p.side === 'left' ? startX + 34 : startX - 34;
               const isHov = hovered === p.key;
               return (
                 <g key={p.key} className={`drone3d__leader${isHov ? ' is-active' : ''}`}>
@@ -316,7 +369,6 @@ export default function Drone3D() {
           </svg>
         )}
 
-        {/* Картки-теги компонентів */}
         {loaded && PARTS.map((p) => (
           <Link
             key={p.key}
@@ -334,7 +386,6 @@ export default function Drone3D() {
           </Link>
         ))}
 
-        {/* Панель керування розбором */}
         <div className="drone3d__ctrl">
           <button
             type="button"
@@ -354,10 +405,6 @@ export default function Drone3D() {
           />
         </div>
       </div>
-
-      <p className="muted">
-        Інтерактивна 3D-модель: обертайте мишкою, розбирайте на компоненти та натискайте на деталі, щоб перейти в каталог.
-      </p>
     </div>
   );
 }
