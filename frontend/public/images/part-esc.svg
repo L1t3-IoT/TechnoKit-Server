@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="50%" r="65%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0d121b"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="400" fill="url(#bg)"/>
+  <!-- PCB -->
+  <rect x="85" y="85" width="230" height="230" rx="18" fill="#111827" stroke="#334155" stroke-width="3"/>
+  <!-- Mounting holes -->
+  <g fill="#0d121b" stroke="#fbbf24" stroke-width="4">
+    <circle cx="115" cy="115" r="10"/>
+    <circle cx="285" cy="115" r="10"/>
+    <circle cx="115" cy="285" r="10"/>
+    <circle cx="285" cy="285" r="10"/>
+  </g>
+  <!-- MOSFET banks -->
+  <g fill="#1f2937" stroke="#475569" stroke-width="1.5">
+    <rect x="135" y="102" width="24" height="32" rx="3"/>
+    <rect x="166" y="102" width="24" height="32" rx="3"/>
+    <rect x="210" y="102" width="24" height="32" rx="3"/>
+    <rect x="241" y="102" width="24" height="32" rx="3"/>
+    <rect x="135" y="266" width="24" height="32" rx="3"/>
+    <rect x="166" y="266" width="24" height="32" rx="3"/>
+    <rect x="210" y="266" width="24" height="32" rx="3"/>
+    <rect x="241" y="266" width="24" height="32" rx="3"/>
+  </g>
+  <!-- Motor solder pads -->
+  <g fill="#f59e0b">
+    <rect x="90" y="150" width="22" height="16" rx="3"/>
+    <rect x="90" y="192" width="22" height="16" rx="3"/>
+    <rect x="90" y="234" width="22" height="16" rx="3"/>
+    <rect x="288" y="150" width="22" height="16" rx="3"/>
+    <rect x="288" y="192" width="22" height="16" rx="3"/>
+    <rect x="288" y="234" width="22" height="16" rx="3"/>
+  </g>
+  <!-- Heatsink / Center -->
+  <rect x="145" y="155" width="110" height="90" rx="8" fill="#1e293b" stroke="#64748b" stroke-width="2"/>
+  <line x1="158" y1="172" x2="242" y2="172" stroke="#475569" stroke-width="4"/>
+  <line x1="158" y1="190" x2="242" y2="190" stroke="#475569" stroke-width="4"/>
+  <line x1="158" y1="208" x2="242" y2="208" stroke="#475569" stroke-width="4"/>
+  <line x1="158" y1="226" x2="242" y2="226" stroke="#475569" stroke-width="4"/>
+  <!-- XT60 pads -->
+  <rect x="172" y="302" width="24" height="18" rx="3" fill="#ef4444"/>
+  <rect x="204" y="302" width="24" height="18" rx="3" fill="#64748b"/>
+</svg>

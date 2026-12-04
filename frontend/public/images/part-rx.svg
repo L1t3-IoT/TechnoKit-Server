@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="50%" r="65%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0d121b"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="400" fill="url(#bg)"/>
+  <!-- T-antenna -->
+  <line x1="80" y1="115" x2="320" y2="115" stroke="#38bdf8" stroke-width="8" stroke-linecap="round"/>
+  <rect x="184" y="103" width="32" height="24" rx="4" fill="#334155"/>
+  <path d="M200 127 L200 195" stroke="#94a3b8" stroke-width="5"/>
+  <!-- Receiver PCB -->
+  <rect x="150" y="195" width="100" height="125" rx="10" fill="#0f172a" stroke="#475569" stroke-width="2.5"/>
+  <circle cx="200" cy="206" r="6" fill="#fbbf24"/>
+  <rect x="172" y="232" width="56" height="46" rx="4" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>
+  <!-- Solder pads -->
+  <g fill="#fbbf24">
+    <circle cx="170" cy="302" r="5"/><circle cx="190" cy="302" r="5"/><circle cx="210" cy="302" r="5"/><circle cx="230" cy="302" r="5"/>
+  </g>
+</svg>

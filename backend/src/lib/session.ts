@@ -25,19 +25,40 @@ export async function destroySession(req: FastifyRequest, reply: FastifyReply) {
   reply.clearCookie(COOKIE, { path: '/' });
 }
 
-export async function getUser(req: FastifyRequest) {
+export type SessionUser = {
+  id: string;
+  email: string;
+  name: string | null;
+  avatarUrl: string | null;
+  hasPassword: boolean;
+};
+
+export async function getUser(req: FastifyRequest): Promise<SessionUser | null> {
   const token = req.cookies[COOKIE];
   if (!token) return null;
   const [row] = await db
-    .select({ id: users.id, email: users.email })
+    .select({
+      id: users.id,
+      email: users.email,
+      name: users.name,
+      avatarUrl: users.avatarUrl,
+      passwordHash: users.passwordHash,
+    })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.tokenHash, hash(token)), gt(sessions.expiresAt, new Date())));
-  return row ?? null;
+  if (!row) return null;
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    avatarUrl: row.avatarUrl,
+    hasPassword: Boolean(row.passwordHash),
+  };
 }
 
 declare module 'fastify' {
-  interface FastifyRequest { user: { id: string; email: string } | null }
+  interface FastifyRequest { user: SessionUser | null }
 }
 
 export async function requireUser(req: FastifyRequest, reply: FastifyReply) {

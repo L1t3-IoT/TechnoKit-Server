@@ -54,7 +54,11 @@ export default function Layout() {
             </button>
             {user ? (
               <>
-                <Link to="/builds" className="icon-btn" title={`${user.email} — мої збірки`} aria-label="Мої збірки"><Icon name="user" size={19} /></Link>
+                <Link to="/builds" className="icon-btn" title={`${user.name || user.email} — мої збірки`} aria-label="Мої збірки">
+                  {user.avatarUrl
+                    ? <img src={user.avatarUrl} alt="" className="avatar" referrerPolicy="no-referrer" />
+                    : <Icon name="user" size={19} />}
+                </Link>
                 <button className="link-btn" onClick={() => logout()}>Вийти</button>
               </>
             ) : (

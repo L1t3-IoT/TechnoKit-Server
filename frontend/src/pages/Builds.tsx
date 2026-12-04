@@ -27,7 +27,7 @@ export default function Builds() {
   return (
     <div className="page">
       <h1 className="h-page">Мої збірки</h1>
-      <p className="muted">{user.email}</p>
+      <p className="muted">{user.name ? `${user.name} (${user.email})` : user.email}</p>
       {error && <p className="error">{error}</p>}
       {items && !items.length && <p className="muted">Збережених збірок поки немає. <Link to="/catalog" className="t-accent"><b>Обрати деталі →</b></Link></p>}
       <div className="saved">

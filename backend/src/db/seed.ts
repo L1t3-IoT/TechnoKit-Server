@@ -12,6 +12,11 @@ const cats = [
   { slug: 'flight-controllers', name: 'Польотні контролери', sortOrder: 4 },
   { slug: 'props', name: 'Пропелери', sortOrder: 5 },
   { slug: 'batteries', name: 'Акумулятори', sortOrder: 6 },
+  { slug: 'vtx', name: 'Відеопередавачі (VTX)', sortOrder: 7 },
+  { slug: 'cameras', name: 'FPV-камери', sortOrder: 8 },
+  { slug: 'receivers', name: 'Приймачі (RX)', sortOrder: 9 },
+  { slug: 'antennas', name: 'Антени', sortOrder: 10 },
+  { slug: 'gps', name: 'GPS-модулі', sortOrder: 11 },
 ];
 
 await db.insert(categories).values(cats).onConflictDoUpdate({

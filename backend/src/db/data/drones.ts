@@ -5,6 +5,7 @@
  *                      й перевірити; склад підібрано так, щоб проходити правила сумісності.
  */
 import type { SpecValue } from '../schema.js';
+import { colleagueDrones } from './colleague_drones.js';
 
 export type DroneSeed = {
   slug: string; name: string; brand?: string; kind: 'model' | 'reference'; segment: string; propInch: number;
@@ -65,4 +66,5 @@ export const drones: DroneSeed[] = [
     specs: { wheelbase_mm: 245, fc: 'BLITZ F722', esc: 'BLITZ E55S 55A 4-in-1', motors: 'XING-E Pro 2207 1800KV', video: 'DJI O3 Air Unit', dry_weight_g: 457, max_speed_kmh: 190, size_mm: '173×173×34' },
     verified: true, url: 'https://shop.iflight.com/Nazgul5-V3-6S-HD-Pro1891',
   },
+  ...colleagueDrones,
 ];

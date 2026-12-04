@@ -299,6 +299,11 @@ button { font: inherit; color: inherit; }
 .auth__form { display: flex; flex-direction: column; gap: 16px; }
 .auth__form label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); }
 .auth__form input { height: 44px; padding: 0 12px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: inherit; }
+.auth__google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.auth__google.is-disabled { opacity: 0.65; }
+.auth__divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+.auth__divider::before, .auth__divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.avatar { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; display: block; }
 .saved { display: grid; gap: 12px; margin-top: 20px; }
 .saved__row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 20px; }
 .saved__actions { display: flex; align-items: center; gap: 18px; }

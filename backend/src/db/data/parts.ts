@@ -8,6 +8,7 @@
  * Додати свої деталі можна скриптом `npm run db:import <файл.csv>` (див. README).
  */
 import type { SpecValue } from '../schema.js';
+import { colleagueParts } from './colleague_parts.js';
 
 export type PartSeed = {
   sku: string; category: string; name: string; brand: string; description: string;
@@ -123,4 +124,4 @@ const batteries: PartSeed[] = [
   bat({ sku: 'BA-TT-RL5-4S1300', name: 'Tattu R-Line V5 4S 1300mAh 150C', brand: 'Tattu', cells: 4, mah: 1300, c: 150, w: 156, dim: '75x38x27', price: 35, verified: true, url: 'https://www.progressiverc.com/products/tattu-r-line-v5-4s-1300mah-150c', line: 'вага 156 г' }),
 ];
 
-export const parts: PartSeed[] = [...frames, ...motors, ...esc, ...fc, ...props, ...batteries];
+export const parts: PartSeed[] = [...frames, ...motors, ...esc, ...fc, ...props, ...batteries, ...colleagueParts];
