@@ -23,7 +23,7 @@ const PARTS: PartSpec[] = [
     title: 'Пропелери',
     sub: 'Тяга та баланс',
     to: '/catalog?category=props',
-    offset: [0, 0.95, 0],
+    offset: [0, 0.98, 0],
     side: 'right',
     topPct: 10,
     anchorBias: [0.35, 0, -0.25],
@@ -32,9 +32,9 @@ const PARTS: PartSpec[] = [
     key: 'Battery_Pack',
     num: 6,
     title: 'Акумулятор',
-    sub: 'LiPo 6S · XT60',
+    sub: 'LiPo живлення',
     to: '/catalog?category=batteries',
-    offset: [-0.25, 1.05, 0.2],
+    offset: [0, 0.85, 0],
     side: 'left',
     topPct: 12,
   },
@@ -44,7 +44,7 @@ const PARTS: PartSpec[] = [
     title: 'Польотний контролер',
     sub: 'Мозок і верхня дека',
     to: '/catalog?category=flight-controllers',
-    offset: [0, 0.55, 0],
+    offset: [0, 0.52, 0],
     side: 'left',
     topPct: 38,
   },
@@ -73,7 +73,7 @@ const PARTS: PartSpec[] = [
     key: 'Electronics',
     num: 5,
     title: 'ESC / Електроніка',
-    sub: 'Регулятори й живлення',
+    sub: 'Регулятори й проводка',
     to: '/catalog?category=esc',
     offset: [0, -0.45, 0],
     side: 'right',
@@ -83,48 +83,108 @@ const PARTS: PartSpec[] = [
 
 type Anchor2D = { x: number; y: number; visible: boolean };
 
-function createBatteryMesh(): THREE.Group {
-  const group = new THREE.Group();
-  group.name = 'Battery_Pack';
+/**
+ * Виділяє рідний акумулятор із меша `Electronics` за зв'язаними компонентами геометрії,
+ * щоб він анімувався окремо без дублювання та зі збереженням оригінального матеріалу.
+ */
+function extractBatteryFromElectronics(electronicsNode: THREE.Object3D): THREE.Object3D | null {
+  let targetMesh: THREE.Mesh | null = null;
+  electronicsNode.traverse((ch) => {
+    if (!targetMesh && (ch as THREE.Mesh).isMesh) targetMesh = ch as THREE.Mesh;
+  });
+  if (!targetMesh) return null;
 
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1b202b, roughness: 0.45, metalness: 0.2 });
-  const accentMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.35, metalness: 0.1 });
-  const xtMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4, metalness: 0.15 });
-  const wireRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
-  const wireBlackMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.5 });
+  const mesh = targetMesh as THREE.Mesh;
+  const geom = mesh.geometry as THREE.BufferGeometry;
+  const posAttr = geom.getAttribute('position');
+  const indexAttr = geom.getIndex();
+  if (!posAttr || !indexAttr) return null;
 
-  // Основний LiPo блок
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.28), bodyMat);
-  group.add(body);
+  const vCount = posAttr.count;
+  const idx = indexAttr.array;
 
-  // Фірмова смужка
-  const band = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.226, 0.286), accentMat);
-  band.position.x = -0.06;
-  group.add(band);
+  // Зшиваємо вершини за просторовими координатами (щоб UV-шви не розривали деталь)
+  const keyMap = new Map<string, number>();
+  const vGroup = new Int32Array(vCount);
+  for (let i = 0; i < vCount; i++) {
+    const k = `${Math.round(posAttr.getX(i) * 1000)}_${Math.round(posAttr.getY(i) * 1000)}_${Math.round(posAttr.getZ(i) * 1000)}`;
+    let id = keyMap.get(k);
+    if (id === undefined) { id = keyMap.size; keyMap.set(k, id); }
+    vGroup[i] = id;
+  }
 
-  // Балансувальний роз'єм
-  const bal = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.1), new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.5 }));
-  bal.position.set(0.24, -0.04, -0.07);
-  group.add(bal);
+  const n = keyMap.size;
+  const parent = new Int32Array(n);
+  for (let i = 0; i < n; i++) parent[i] = i;
+  const find = (x: number) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+  const union = (a: number, b: number) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[rb] = ra; };
 
-  // Силові дроти + XT60
-  const wireR = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.16, 10), wireRedMat);
-  wireR.rotation.z = Math.PI / 2;
-  wireR.position.set(0.29, 0.02, 0.04);
-  group.add(wireR);
+  for (let i = 0; i < idx.length; i += 3) {
+    union(vGroup[idx[i]], vGroup[idx[i + 1]]);
+    union(vGroup[idx[i + 1]], vGroup[idx[i + 2]]);
+  }
 
-  const wireB = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.16, 10), wireBlackMat);
-  wireB.rotation.z = Math.PI / 2;
-  wireB.position.set(0.29, 0.02, 0.08);
-  group.add(wireB);
+  type CompStats = { min: [number, number, number]; max: [number, number, number]; tris: number };
+  const comps = new Map<number, CompStats>();
+  for (let i = 0; i < idx.length; i += 3) {
+    const root = find(vGroup[idx[i]]);
+    let c = comps.get(root);
+    if (!c) { c = { min: [1e9, 1e9, 1e9], max: [-1e9, -1e9, -1e9], tris: 0 }; comps.set(root, c); }
+    c.tris++;
+    for (let j = 0; j < 3; j++) {
+      const vi = idx[i + j];
+      const x = posAttr.getX(vi), y = posAttr.getY(vi), z = posAttr.getZ(vi);
+      if (x < c.min[0]) c.min[0] = x; if (x > c.max[0]) c.max[0] = x;
+      if (y < c.min[1]) c.min[1] = y; if (y > c.max[1]) c.max[1] = y;
+      if (z < c.min[2]) c.min[2] = z; if (z > c.max[2]) c.max[2] = z;
+    }
+  }
 
-  const xt60 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.055, 0.09), xtMat);
-  xt60.position.set(0.39, 0.02, 0.06);
-  group.add(xt60);
+  // Знаходимо центральний прямокутний блок акумулятора (center ~ [0,0,0], витягнутий уздовж Y)
+  const batteryRoots = new Set<number>();
+  for (const [root, c] of comps) {
+    const sx = c.max[0] - c.min[0];
+    const sy = c.max[1] - c.min[1];
+    const sz = c.max[2] - c.min[2];
+    const cx = (c.max[0] + c.min[0]) / 2;
+    const cy = (c.max[1] + c.min[1]) / 2;
+    const cz = (c.max[2] + c.min[2]) / 2;
+    if (Math.abs(cx) < 0.12 && Math.abs(cy) < 0.12 && Math.abs(cz) < 0.12 && sy > 0.7 && sx < 0.5 && sz > 0.2) {
+      batteryRoots.add(root);
+    }
+  }
 
-  // Початково розташовуємо на верхній деці рами
-  group.position.set(0, 0.18, 0);
-  return group;
+  if (!batteryRoots.size) return null;
+
+  const batIndices: number[] = [];
+  const restIndices: number[] = [];
+  for (let i = 0; i < idx.length; i += 3) {
+    const root = find(vGroup[idx[i]]);
+    const target = batteryRoots.has(root) ? batIndices : restIndices;
+    target.push(idx[i], idx[i + 1], idx[i + 2]);
+  }
+
+  const batGeom = geom.clone();
+  batGeom.setIndex(batIndices);
+  batGeom.computeBoundingBox();
+  batGeom.computeBoundingSphere();
+
+  geom.setIndex(restIndices);
+  geom.computeBoundingBox();
+  geom.computeBoundingSphere();
+
+  const batMesh = new THREE.Mesh(batGeom, mesh.material);
+  batMesh.name = 'Battery_Pack';
+
+  const batGroup = new THREE.Group();
+  batGroup.name = 'Battery_Pack';
+  batGroup.position.copy(electronicsNode.position);
+  batGroup.quaternion.copy(electronicsNode.quaternion);
+  batGroup.scale.copy(electronicsNode.scale);
+  batGroup.add(batMesh);
+
+  if (electronicsNode.parent) electronicsNode.parent.add(batGroup);
+  return batGroup;
 }
 
 export default function Drone3D() {
@@ -170,7 +230,6 @@ export default function Drone3D() {
     const stopAuto = () => { controls.autoRotate = false; };
     controls.addEventListener('start', stopAuto);
 
-    // Посилене студійне освітлення для виразного карбону й металу на темному фоні
     scene.add(new THREE.AmbientLight(0xffffff, 1.7));
     const keyLight = new THREE.DirectionalLight(0xffffff, 3.1);
     keyLight.position.set(4, 6, 4);
@@ -260,14 +319,14 @@ export default function Drone3D() {
         root.scale.setScalar(scale);
         root.position.sub(center.multiplyScalar(scale));
         modelGroup.add(root);
+        modelGroup.updateMatrixWorld(true);
 
-        // Додаємо 3D-акумулятор у загальну групу
-        const battery = createBatteryMesh();
-        modelGroup.add(battery);
+        const electronicsNode = root.getObjectByName('Electronics');
+        const batteryNode = electronicsNode ? extractBatteryFromElectronics(electronicsNode) : null;
         modelGroup.updateMatrixWorld(true);
 
         for (const spec of PARTS) {
-          const node = spec.key === 'Battery_Pack' ? battery : root.getObjectByName(spec.key);
+          const node = spec.key === 'Battery_Pack' ? batteryNode : root.getObjectByName(spec.key);
           if (node) registerTracked(spec, node);
         }
 
