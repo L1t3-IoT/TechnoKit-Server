@@ -28,7 +28,6 @@ export default function App() {
         <Route path="login" element={<Login />} />
         <Route path="builds" element={<Builds />} />
         <Route path="learn" element={<Learn />} />
-        <Route path="notes" element={<Stub title="Нотатки" />} />
         <Route path="*" element={<Stub title="Сторінку не знайдено" />} />
       </Route>
     </Routes>

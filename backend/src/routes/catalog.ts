@@ -10,6 +10,13 @@ const query = z.object({
   brand: z.string().trim().max(60).optional(),
   propInch: z.coerce.number().min(1).max(15).optional(), // розмір пропелера/рами, напр. 5
   cells: z.string().regex(/^\d{1,2}(,\d{1,2})*$/).optional(), // 4S / 6S / 8S, напр. "4,6"
+  stackMount: z.string().trim().max(24).optional(), // 30.5x30.5, 20x20, 16x16
+  motorMount: z.string().trim().max(24).optional(), // 16x16, 19x19, 12x12
+  cpu: z.string().trim().max(24).optional(), // F405, F7, H7
+  blades: z.coerce.number().int().min(1).max(6).optional(),
+  connector: z.string().trim().max(24).optional(), // XT60, XT30, SMA, U.FL
+  protocol: z.string().trim().max(24).optional(), // ELRS, Crossfire
+  system: z.string().trim().max(24).optional(), // Analog, DJI, Walksnail
   minPrice: z.coerce.number().min(0).optional(), // у гривнях/доларах, не в центах
   maxPrice: z.coerce.number().min(0).optional(),
   inStock: z.enum(['true', 'false']).optional(),
@@ -52,6 +59,23 @@ export const catalogRoutes: FastifyPluginAsync = async (app) => {
           )
         : undefined,
       p.cells ? or(...p.cells.split(',').map((c) => sql`${products.specs} -> 'cells' @> ${JSON.stringify(Number(c))}::jsonb`)) : undefined,
+      p.stackMount
+        ? or(
+            sql`${products.specs} ->> 'stack_mount' = ${p.stackMount}`,
+            sql`${products.specs} -> 'stack_mounts' @> ${JSON.stringify([p.stackMount])}::jsonb`,
+          )
+        : undefined,
+      p.motorMount
+        ? or(
+            sql`${products.specs} ->> 'motor_mount' = ${p.motorMount}`,
+            sql`${products.specs} -> 'motor_mounts' @> ${JSON.stringify([p.motorMount])}::jsonb`,
+          )
+        : undefined,
+      p.cpu ? sql`${products.specs} ->> 'cpu' ILIKE ${`%${p.cpu.replace(/[%_]/g, '\\$&')}%`}` : undefined,
+      p.blades !== undefined ? sql`(${products.specs} ->> 'blades')::int = ${p.blades}` : undefined,
+      p.connector ? sql`${products.specs} ->> 'connector' ILIKE ${`%${p.connector.replace(/[%_]/g, '\\$&')}%`}` : undefined,
+      p.protocol ? sql`${products.specs} ->> 'protocol' ILIKE ${`%${p.protocol.replace(/[%_]/g, '\\$&')}%`}` : undefined,
+      p.system ? sql`${products.specs} ->> 'system' ILIKE ${`%${p.system.replace(/[%_]/g, '\\$&')}%`}` : undefined,
       p.minPrice !== undefined ? gte(products.priceCents, Math.round(p.minPrice * 100)) : undefined,
       p.maxPrice !== undefined ? lte(products.priceCents, Math.round(p.maxPrice * 100)) : undefined,
       p.inStock === 'true' ? eq(products.inStock, true) : undefined,
@@ -83,8 +107,15 @@ export const catalogRoutes: FastifyPluginAsync = async (app) => {
     return row;
   });
 
-  app.get('/brands', async () => {
-    const rows = await db.selectDistinct({ brand: products.brand }).from(products).orderBy(asc(products.brand));
+  app.get('/brands', async (req) => {
+    const cat = typeof (req.query as { category?: unknown }).category === 'string'
+      ? (req.query as { category: string }).category.trim()
+      : '';
+    const rows = await db
+      .selectDistinct({ brand: products.brand })
+      .from(products)
+      .where(cat ? eq(products.categoryId, sql`(select id from categories where slug = ${cat})`) : undefined)
+      .orderBy(asc(products.brand));
     return { items: rows.map((r) => r.brand).filter(Boolean) };
   });
 

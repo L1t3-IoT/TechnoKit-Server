@@ -101,6 +101,98 @@ button { font: inherit; color: inherit; }
 .leader { position: absolute; overflow: visible; }
 .tag { position: absolute; display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); font-weight: 600; font-size: 14px; line-height: 1.3; }
 .tag b { color: var(--muted); font-weight: 700; }
+
+/* ===== 3D Exploded View на головній (безшовний glassmorphism) ===== */
+.hero--3d {
+  position: relative;
+  max-width: 1440px;
+  min-height: 620px;
+  padding: 28px var(--pad-x) 36px;
+  gap: 20px;
+  align-items: center;
+}
+.hero--3d .hero__intro {
+  position: relative;
+  z-index: 2;
+  width: 410px;
+  padding: 28px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 58%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid color-mix(in srgb, var(--border-strong) 55%, transparent);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+}
+.drone3d__wrap {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+.drone3d__stage {
+  position: relative;
+  width: 100%;
+  height: 580px;
+  background: radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--accent) 10%, transparent) 0%, transparent 62%);
+  overflow: visible;
+}
+.drone3d__canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: pan-y; }
+.drone3d__canvas:active { cursor: grabbing; }
+.drone3d__loading, .drone3d__fallback {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 100%; object-fit: cover; pointer-events: none; border-radius: var(--radius);
+}
+.drone3d__leaders {
+  position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible;
+}
+.drone3d__leader polyline { stroke: color-mix(in srgb, var(--text) 28%, transparent); stroke-width: 1.5; transition: stroke 0.2s ease; }
+.drone3d__leader circle { fill: var(--muted); transition: fill 0.2s ease; }
+.drone3d__leader.is-active polyline { stroke: var(--accent); stroke-width: 2.2; }
+.drone3d__leader.is-active circle { fill: var(--accent); }
+.drone3d__tag {
+  position: absolute; width: 186px; display: flex; align-items: center; gap: 10px;
+  padding: 9px 12px;
+  background: color-mix(in srgb, var(--surface) 56%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid color-mix(in srgb, var(--border-strong) 65%, transparent);
+  border-radius: var(--radius-sm);
+  color: var(--text); text-decoration: none;
+  transition: border-color 0.2s ease, transform 0.2s ease, background 0.2s ease;
+}
+.drone3d__tag--left { left: 8px; }
+.drone3d__tag--right { right: 8px; }
+.drone3d__tag:hover, .drone3d__tag.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  transform: translateY(-2px);
+}
+.drone3d__tag b {
+  width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: color-mix(in srgb, var(--surface-2) 85%, transparent); color: var(--muted); font-size: 12px;
+}
+.drone3d__tag.is-active b, .drone3d__tag:hover b { background: var(--accent); color: var(--on-accent); }
+.drone3d__tag div { display: flex; flex-direction: column; min-width: 0; }
+.drone3d__tag span { font-size: 13px; font-weight: 600; line-height: 1.25; }
+.drone3d__tag small { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drone3d__ctrl {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px; padding: 7px 14px;
+  background: color-mix(in srgb, var(--surface) 58%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid color-mix(in srgb, var(--border-strong) 60%, transparent);
+  border-radius: 999px;
+}
+.drone3d__ctrl input[type="range"] { width: 130px; accent-color: var(--accent); cursor: pointer; }
+@media (max-width: 1100px) {
+  .hero--3d { flex-direction: column; min-height: auto; }
+  .hero--3d .hero__intro { width: 100%; }
+  .drone3d__wrap { width: 100%; }
+}
+@media (max-width: 800px) {
+  .drone3d__stage { height: 390px; }
+  .drone3d__tag, .drone3d__leaders { display: none; }
+}
 .strip-wrap { max-width: 1440px; margin: 0 auto; padding: 0 var(--pad-x) 44px; }
 .strip { display: flex; align-items: center; gap: 24px; padding: 28px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); }
 .strip svg { color: var(--muted); }
@@ -299,6 +391,11 @@ button { font: inherit; color: inherit; }
 .auth__form { display: flex; flex-direction: column; gap: 16px; }
 .auth__form label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); }
 .auth__form input { height: 44px; padding: 0 12px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: inherit; }
+.auth__google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.auth__google.is-disabled { opacity: 0.65; }
+.auth__divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+.auth__divider::before, .auth__divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.avatar { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; display: block; }
 .saved { display: grid; gap: 12px; margin-top: 20px; }
 .saved__row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 20px; }
 .saved__actions { display: flex; align-items: center; gap: 18px; }
@@ -331,4 +428,139 @@ html { scroll-padding-top: 96px; }
   .practice__actions .btn { width: 100%; justify-content: center; }
   .footer__nav { grid-template-columns: 1fr; }
   .footer__register { flex-direction: column; gap: 8px; align-items: flex-start; padding-top: 12px; padding-bottom: 12px; }
+}
+
+/* ===== Заборона виділення службових та 3D-елементів ===== */
+.brand, .nav__item, .mobile-nav__item, .btn, .icon-btn, .link-btn, .tab, .copt, .pg, .chip,
+.check, .bag, .lesson__n, .drone3d__stage, .drone3d__tag, .drone3d__ctrl, .pcard__photo,
+.modal__close, img, svg {
+  user-select: none;
+  -webkit-user-select: none;
+}
+img { -webkit-user-drag: none; }
+
+/* ===== Клікабельна картка каталогу + модальне вікно ===== */
+.pcard__photo-btn { display: block; width: 100%; padding: 0; border: 0; cursor: pointer; text-align: left; }
+.pcard__photo-btn img { transition: transform 0.25s ease; }
+.pcard__photo-btn:hover img { transform: scale(1.03); }
+.pcard__title-btn {
+  background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit;
+  text-align: left; cursor: pointer; line-height: 1.3;
+}
+.pcard__title-btn:hover { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
+
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 60;
+  background: rgba(5, 7, 10, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: grid; place-items: center; padding: 20px;
+}
+.modal {
+  position: relative; width: 100%; max-width: 720px; max-height: 90vh; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius);
+  padding: 24px; display: flex; flex-direction: column; gap: 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+.modal__close {
+  position: absolute; top: 14px; right: 14px; width: 32px; height: 32px;
+  display: grid; place-items: center; background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; color: var(--muted);
+}
+.modal__close:hover { color: var(--text); border-color: var(--faint); }
+.modal__grid { display: grid; grid-template-columns: 220px 1fr; gap: 20px; align-items: start; }
+.modal__photo { height: 180px; border-radius: var(--radius-sm); overflow: hidden; background: var(--photo); border: 1px solid var(--border-soft); }
+.modal__head { display: flex; flex-direction: column; gap: 10px; padding-right: 28px; }
+.modal__head h2 { font-size: 22px; line-height: 1.25; letter-spacing: -0.4px; }
+.modal__desc { color: var(--muted); line-height: 1.5; }
+.modal__status { font-size: 13px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border); }
+.modal__buy { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 6px; flex-wrap: wrap; }
+.modal__price { font-size: 24px; letter-spacing: -0.6px; }
+.modal__specs { border-top: 1px solid var(--border-soft); padding-top: 16px; display: flex; flex-direction: column; gap: 12px; }
+.modal__specs h3 { font-size: 15px; color: var(--muted); font-weight: 600; }
+.modal__specs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; }
+.modal__spec-row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border-soft); font-size: 13px; }
+.modal__foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 4px; font-size: 13px; flex-wrap: wrap; }
+.modal__foot a { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-text); }
+
+/* ===== Вкладена шторка фільтрів під категорією ===== */
+.copt-wrap { display: flex; flex-direction: column; }
+.copt-drawer {
+  margin: 4px 0 8px 12px;
+  padding: 10px 10px 10px 12px;
+  border-left: 2px solid var(--accent);
+  background: var(--surface-2);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.copt-drawer__group { display: flex; flex-direction: column; gap: 5px; }
+.copt-drawer__label { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+.copt-drawer__chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip {
+  padding: 4px 8px; font-size: 12px; font-weight: 600; cursor: pointer;
+  background: var(--surface); color: var(--muted);
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+.chip:hover { color: var(--text); border-color: var(--faint); }
+.chip.is-active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.copt-drawer__select {
+  position: relative; display: flex; align-items: center;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0 8px;
+}
+.copt-drawer__select select {
+  width: 100%; height: 28px; appearance: none; background: none; border: 0; outline: 0;
+  color: var(--text); font: inherit; font-size: 12px; cursor: pointer; padding-right: 16px;
+}
+.copt-drawer__select select option { background: var(--surface); color: var(--text); }
+.copt-drawer__select svg { position: absolute; right: 8px; pointer-events: none; color: var(--faint); }
+
+/* ===== Мобільна адаптація (каталог, меню, модалка) ===== */
+.mobile-filter-toggle { display: none; justify-content: space-between; margin-bottom: 14px; }
+.mobile-filter-toggle > span { display: inline-flex; align-items: center; gap: 8px; }
+.mobile-nav__actions { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; }
+.mobile-nav__user { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; }
+
+@media (max-width: 800px) {
+  .mobile-filter-toggle { display: flex; }
+  .filters { display: none; }
+  .filters.is-open { display: flex; margin-bottom: 16px; }
+  .toolbar { flex-wrap: wrap; gap: 10px; }
+  .pagination { flex-wrap: wrap; gap: 10px; }
+  .pgrid { grid-template-columns: 1fr; }
+  .modal { padding: 18px; }
+  .modal__grid { grid-template-columns: 1fr; }
+  .modal__photo { height: 170px; }
+  .modal__head { padding-right: 0; }
+  .modal__specs-grid { grid-template-columns: 1fr; }
+  .hero__intro { padding: 20px !important; }
+  .stats { gap: 20px; flex-wrap: wrap; }
+}
+
+/* ===== Модальне вікно уроку ===== */
+.lesson__img-btn { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; text-align: left; }
+.modal--lesson { max-width: 780px; }
+.lesson-modal__head { display: flex; flex-direction: column; gap: 6px; padding-right: 32px; }
+.lesson-modal__badge { font-size: 12px; font-weight: 700; color: var(--accent-text); text-transform: uppercase; letter-spacing: 0.5px; }
+.lesson-modal__head h2 { font-size: 24px; line-height: 1.25; letter-spacing: -0.5px; }
+.lesson-modal__img { height: 210px; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--border-soft); background: var(--photo); }
+.lesson-modal__content { display: flex; flex-direction: column; gap: 18px; }
+.lesson-modal__sec { display: flex; flex-direction: column; gap: 8px; }
+.lesson-modal__sec h3 { font-size: 16px; color: var(--text); }
+.lesson-modal__sec p { color: var(--muted); line-height: 1.55; }
+.lesson-modal__sec ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--muted); line-height: 1.5; }
+.lesson-modal__tip {
+  display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px;
+  background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: var(--radius-sm);
+  color: var(--text); font-size: 13px; line-height: 1.45;
+}
+.lesson-modal__tip svg { color: var(--accent-text); margin-top: 2px; }
+.lesson-modal__foot {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+  border-top: 1px solid var(--border-soft); padding-top: 14px;
+}
+.lesson-modal__nav { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 800px) {
+  .lesson-modal__img { height: 160px; }
+  .lesson-modal__foot { flex-direction: column; align-items: stretch; }
+  .lesson-modal__nav { justify-content: space-between; }
 }

@@ -10,7 +10,6 @@ const NAV = [
   { to: '/checker', label: 'Перевірка збірки' },
   { to: '/drones', label: 'Дрони' },
   { to: '/learn', label: 'Навчання' },
-  { to: '/notes', label: 'Нотатки' },
 ];
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -54,15 +53,24 @@ export default function Layout() {
             </button>
             {user ? (
               <>
-                <Link to="/builds" className="icon-btn" title={`${user.email} — мої збірки`} aria-label="Мої збірки"><Icon name="user" size={19} /></Link>
+                <Link to="/builds" className="icon-btn" title={`${user.name || user.email} — мої збірки`} aria-label="Мої збірки">
+                  {user.avatarUrl
+                    ? <img src={user.avatarUrl} alt="" className="avatar" referrerPolicy="no-referrer" />
+                    : <Icon name="user" size={19} />}
+                </Link>
                 <button className="link-btn" onClick={() => logout()}>Вийти</button>
               </>
             ) : (
               <Link to="/login" className="icon-btn" title="Увійти" aria-label="Увійти"><Icon name="user" size={19} /></Link>
             )}
             <span className="account__divider" />
-            <Link to="/checker" className="bag" aria-label="Збірка"><Icon name="bag" size={19} /><span>{pad(units)}</span></Link>
-            <Link to="/checker" className="btn btn--secondary btn--sm">Моя збірка / {pad(parts)}</Link>
+            <Link to="/checker" className="bag" aria-label="Збірка">
+              <Icon name="bag" size={19} />
+              {units > 0 && <span>{pad(units)}</span>}
+            </Link>
+            <Link to="/checker" className="btn btn--secondary btn--sm">
+              {parts > 0 ? `Моя збірка / ${pad(parts)}` : 'Моя збірка'}
+            </Link>
           </div>
         </div>
         {menuOpen && (
@@ -70,6 +78,19 @@ export default function Layout() {
             {NAV.map((l) => (
               <NavLink key={l.to} to={l.to} end={l.end} className={({ isActive }) => `mobile-nav__item${isActive ? ' is-active' : ''}`}>{l.label}</NavLink>
             ))}
+            <div className="mobile-nav__actions">
+              <Link to="/checker" className="btn btn--primary btn--sm">
+                {parts > 0 ? `Моя збірка (${pad(parts)})` : 'Моя збірка'}
+              </Link>
+              {user ? (
+                <div className="mobile-nav__user">
+                  <Link to="/builds" className="link-btn">Мої збірки ({user.name || user.email})</Link>
+                  <button className="link-btn" onClick={() => logout()}>Вийти</button>
+                </div>
+              ) : (
+                <Link to="/login" className="btn btn--secondary btn--sm">Увійти</Link>
+              )}
+            </div>
           </nav>
         )}
       </header>
@@ -87,10 +108,9 @@ export default function Layout() {
             <Link to="/learn">Навчання</Link>
           </div>
           <div className="footer__col">
-            <span>Корисні матеріали</span>
-            <Link to="/notes">Довідник кріплень</Link>
-            <Link to="/notes">Безпечне використання LiPo</Link>
-            <Link to="/notes">Нотатки</Link>
+            <span>Інструменти</span>
+            <Link to="/learn">Курс зі збірки FPV</Link>
+            <Link to="/builds">Мої збережені збірки</Link>
           </div>
           <p className="footer__note">Дані деталей зібрано зі сторінок виробників і магазинів; ціни орієнтовні. Перевірка сумісності — попередня оцінка, не допуск до польоту.</p>
         </div>

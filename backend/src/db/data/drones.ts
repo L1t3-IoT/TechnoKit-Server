@@ -5,11 +5,12 @@
  *                      й перевірити; склад підібрано так, щоб проходити правила сумісності.
  */
 import type { SpecValue } from '../schema.js';
+import { colleagueDrones } from './colleague_drones.js';
 
 export type DroneSeed = {
   slug: string; name: string; brand?: string; kind: 'model' | 'reference'; segment: string; propInch: number;
   cells: number[]; weightG?: number; summary: string; specs: Record<string, SpecValue>;
-  verified: boolean; url?: string; parts?: { sku: string; quantity: number }[];
+  imageUrl?: string; verified: boolean; url?: string; parts?: { sku: string; quantity: number }[];
 };
 
 export const drones: DroneSeed[] = [
@@ -57,12 +58,15 @@ export const drones: DroneSeed[] = [
     slug: 'iflight-nazgul5-v3-analog-6s', name: 'iFlight Nazgul5 V3 Analog 6S (BNF)', brand: 'iFlight', kind: 'model', segment: '5', propInch: 5, cells: [6], weightG: 660,
     summary: '5″ фристайл-квадрокоптер: рама 245 мм, мотори XING-E Pro 2207, FC BLITZ F722, ESC BLITZ E55S 55 А, аналоговий VTX 1.6 Вт.',
     specs: { wheelbase_mm: 245, fc: 'BLITZ F722', esc: 'BLITZ E55S 55A 4-in-1', motors: 'XING-E Pro 2207 1800KV', props: 'Nazgul 5″', dry_weight_g: 427, size_mm: '173×173×34', geometry: 'Squashed-X' },
+    imageUrl: '/images/catalog/nazgul5-v3-analog.jpg',
     verified: true, url: `${'https://www.getfpv.com'}/iflight-nazgul5-v3-analog-5-fpv-freestyle-bnf-6s.html`,
   },
   {
     slug: 'iflight-nazgul5-v3-hd-o3-6s', name: 'iFlight Nazgul5 V3 HD (DJI O3) 6S', brand: 'iFlight', kind: 'model', segment: '5', propInch: 5, cells: [6], weightG: 682,
     summary: '5″ цифровий фристайл із DJI O3 Air Unit: рама 245 мм, мотори XING-E Pro 2207 1800KV, FC BLITZ F722, ESC E55S 55 А.',
     specs: { wheelbase_mm: 245, fc: 'BLITZ F722', esc: 'BLITZ E55S 55A 4-in-1', motors: 'XING-E Pro 2207 1800KV', video: 'DJI O3 Air Unit', dry_weight_g: 457, max_speed_kmh: 190, size_mm: '173×173×34' },
+    imageUrl: '/images/catalog/nazgul5-v3.jpg',
     verified: true, url: 'https://shop.iflight.com/Nazgul5-V3-6S-HD-Pro1891',
   },
+  ...colleagueDrones,
 ];

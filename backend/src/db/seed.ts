@@ -12,6 +12,11 @@ const cats = [
   { slug: 'flight-controllers', name: 'Польотні контролери', sortOrder: 4 },
   { slug: 'props', name: 'Пропелери', sortOrder: 5 },
   { slug: 'batteries', name: 'Акумулятори', sortOrder: 6 },
+  { slug: 'vtx', name: 'Відеопередавачі (VTX)', sortOrder: 7 },
+  { slug: 'cameras', name: 'FPV-камери', sortOrder: 8 },
+  { slug: 'receivers', name: 'Приймачі (RX)', sortOrder: 9 },
+  { slug: 'antennas', name: 'Антени', sortOrder: 10 },
+  { slug: 'gps', name: 'GPS-модулі', sortOrder: 11 },
 ];
 
 await db.insert(categories).values(cats).onConflictDoUpdate({
@@ -27,7 +32,7 @@ try { await db.delete(products).where(inArray(products.sku, DEMO)); } catch { co
 
 const rows = parts.map((p) => ({
   sku: p.sku, categoryId: catId(p.category), name: p.name, brand: p.brand, description: p.description,
-  priceCents: Math.round(p.priceUsd * 100), inStock: p.inStock ?? true, unitLabel: UNIT_LABEL[p.category] ?? null,
+  priceCents: Math.round(p.priceUsd * 100), imageUrl: p.imageUrl ?? null, inStock: p.inStock ?? true, unitLabel: UNIT_LABEL[p.category] ?? null,
   cardSpecs: cardSpecs(p.category, p.specs), statusText: null, statusNote: null,
   specs: p.specs, verified: p.verified, sourceUrl: p.url ?? null,
 }));
@@ -35,7 +40,7 @@ await db.insert(products).values(rows).onConflictDoUpdate({
   target: products.sku,
   set: {
     categoryId: sql`excluded.category_id`, name: sql`excluded.name`, brand: sql`excluded.brand`, description: sql`excluded.description`,
-    priceCents: sql`excluded.price_cents`, specs: sql`excluded.specs`, unitLabel: sql`excluded.unit_label`,
+    priceCents: sql`excluded.price_cents`, imageUrl: sql`excluded.image_url`, specs: sql`excluded.specs`, unitLabel: sql`excluded.unit_label`,
     cardSpecs: sql`excluded.card_specs`, statusText: sql`excluded.status_text`, statusNote: sql`excluded.status_note`,
     verified: sql`excluded.verified`, sourceUrl: sql`excluded.source_url`,
   },
@@ -51,7 +56,7 @@ const pid = (sku: string) => {
 for (const [i, d] of droneSeeds.entries()) {
   const values = {
     slug: d.slug, name: d.name, brand: d.brand ?? null, kind: d.kind, segment: d.segment, propInch: d.propInch, cells: d.cells,
-    weightG: d.weightG ?? null, summary: d.summary, specs: d.specs, verified: d.verified, sourceUrl: d.url ?? null, sortOrder: i,
+    weightG: d.weightG ?? null, summary: d.summary, specs: d.specs, imageUrl: d.imageUrl ?? null, verified: d.verified, sourceUrl: d.url ?? null, sortOrder: i,
   };
   const [row] = await db.insert(drones).values(values).onConflictDoUpdate({ target: drones.slug, set: values }).returning({ id: drones.id });
   await db.delete(droneParts).where(eq(droneParts.droneId, row.id));

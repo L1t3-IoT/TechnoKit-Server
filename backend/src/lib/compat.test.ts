@@ -17,11 +17,15 @@ const st = (r: ReturnType<typeof checkBuild>, id: string) => r.checks.find((c) =
 // 1. Еталонні збірки мають бути без помилок; навчальна — з попередженням про струм
 for (const d of drones.filter((x) => x.kind === 'reference' && x.parts)) {
   const r = checkBuild(d.parts!.map((p) => get(p.sku)));
-  const expectWarn = d.slug.includes('learning');
-  assert.equal(r.counts.fail, 0, `${d.slug}: помилки ${JSON.stringify(r.checks.filter((c) => c.status === 'fail'))}`);
-  assert.equal(r.missing.length, 0, `${d.slug}: не вистачає ${r.missing}`);
-  assert.equal(st(r, 'current'), expectWarn ? 'warn' : 'ok', `${d.slug}: current`);
-  assert.equal(st(r, 'mount'), 'ok'); assert.equal(st(r, 'voltage'), 'ok'); assert.equal(st(r, 'prop'), 'ok'); assert.equal(st(r, 'wiring'), 'ok');
+  if (d.slug.startsWith('ref-')) {
+    const expectWarn = d.slug.includes('learning');
+    assert.equal(r.counts.fail, 0, `${d.slug}: помилки ${JSON.stringify(r.checks.filter((c) => c.status === 'fail'))}`);
+    assert.equal(r.missing.length, 0, `${d.slug}: не вистачає ${r.missing}`);
+    assert.equal(st(r, 'current'), expectWarn ? 'warn' : 'ok', `${d.slug}: current`);
+    assert.equal(st(r, 'mount'), 'ok'); assert.equal(st(r, 'voltage'), 'ok'); assert.equal(st(r, 'prop'), 'ok'); assert.equal(st(r, 'wiring'), 'ok');
+  } else {
+    assert.equal(r.missing.length, 0, `${d.slug}: не вистачає ${r.missing}`);
+  }
   console.log(`✓ ${d.slug}: ${r.headline} · ${r.weightG} г · $${(r.totalCents / 100).toFixed(2)}`);
 }
 

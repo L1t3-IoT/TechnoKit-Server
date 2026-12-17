@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="70%">
+      <stop offset="0%" stop-color="#2e3640"/>
+      <stop offset="100%" stop-color="#20262d"/>
+    </radialGradient>
+    <linearGradient id="bodyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#25292e"/>
+      <stop offset="100%" stop-color="#131619"/>
+    </linearGradient>
+    <linearGradient id="patchGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e5e0d8"/>
+      <stop offset="100%" stop-color="#bfb8ad"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="12" flood-color="#090b0e" flood-opacity="0.65"/>
+    </filter>
+  </defs>
+  <rect width="400" height="400" fill="url(#bg)"/>
+  <ellipse cx="200" cy="285" rx="95" ry="22" fill="#0d1014" opacity="0.55"/>
+  <g filter="url(#shadow)" transform="translate(200 190) rotate(-18) skewX(14)">
+    <rect x="-78" y="-78" width="156" height="156" rx="14" fill="url(#bodyGrad)" stroke="#3a4048" stroke-width="2"/>
+    <rect x="-60" y="-60" width="120" height="120" rx="6" fill="url(#patchGrad)" stroke="#9a9388" stroke-width="1.5"/>
+    <circle cx="0" cy="0" r="10" fill="#d4a438" stroke="#8a681c" stroke-width="1.5"/>
+  </g>
+  <g stroke-width="3.5" stroke-linecap="round" fill="none">
+    <path d="M180 264 C180 295 170 315 162 336" stroke="#dc2626"/>
+    <path d="M192 266 C192 298 188 318 184 338" stroke="#18181b"/>
+    <path d="M204 266 C206 298 208 318 210 338" stroke="#eab308"/>
+    <path d="M216 264 C220 295 228 315 234 336" stroke="#22c55e"/>
+  </g>
+</svg>

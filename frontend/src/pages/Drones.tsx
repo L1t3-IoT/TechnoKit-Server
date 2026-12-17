@@ -24,7 +24,11 @@ function DroneCard({ d }: { d: Drone }) {
   const specs = Object.entries(d.specs).filter(([k]) => k !== 'note' && SPEC_LABELS[k]);
   return (
     <article className="pcard">
-      <div className="pcard__photo"><Img id={`drone_${d.slug}`} alt={d.name} label="фото дрона" /></div>
+      <div className="pcard__photo">
+        {d.imageUrl
+          ? <img src={d.imageUrl} alt={d.name} className="img" loading="lazy" />
+          : <Img id="droneDefault" alt={d.name} label="фото дрона" />}
+      </div>
       <div className="pcard__body">
         <div className="pcard__id">
           <span className="muted">{d.segment}″ · {d.cells.map((c) => `${c}S`).join('/')}{d.brand ? ` · ${d.brand}` : ''}</span>

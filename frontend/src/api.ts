@@ -8,7 +8,13 @@ export type Product = {
   specs: Record<string, string | number | boolean | (string | number)[]>;
 };
 export type ProductsPage = { items: Product[]; total: number; page: number; limit: number };
-export type User = { id: string; email: string };
+export type User = {
+  id: string;
+  email: string;
+  name?: string | null;
+  avatarUrl?: string | null;
+  hasPassword?: boolean;
+};
 
 export type Status = 'ok' | 'warn' | 'fail' | 'open' | 'idle';
 export type Check = {
@@ -51,6 +57,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   categories: () => request<{ items: Category[] }>('/categories'),
+  brands: (category?: string) => request<{ items: string[] }>(`/brands${category ? `?category=${encodeURIComponent(category)}` : ''}`),
   products: (params: Record<string, string | number | undefined>) => {
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') qs.set(k, String(v));
@@ -73,6 +80,7 @@ export const api = {
     request<{ ok: true }>(`/builds/${id}/items`, { method: 'PUT', body: JSON.stringify({ items }) }),
   deleteBuild: (id: string) => request<{ ok: true }>(`/builds/${id}`, { method: 'DELETE' }),
   me: () => request<{ user: User | null }>('/auth/me'),
+  authProviders: () => request<{ google: boolean }>('/auth/providers'),
   login: (email: string, password: string) =>
     request<{ user: User }>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   register: (email: string, password: string) =>

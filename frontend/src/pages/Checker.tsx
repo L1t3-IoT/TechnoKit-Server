@@ -11,6 +11,9 @@ const SLOTS: [string, string][] = [
   ['frames', 'Рама'], ['motors', 'Мотори'], ['esc', 'ESC'], ['flight-controllers', 'Польотний контролер'],
   ['props', 'Пропелери'], ['batteries', 'Акумулятор'],
 ];
+const EXTRA_SLOTS: [string, string][] = [
+  ['vtx', 'Відеопередавач (VTX)'], ['cameras', 'FPV-камера'], ['receivers', 'Приймач (RX)'], ['antennas', 'Антена'], ['gps', 'GPS-модуль'],
+];
 const CHECK_IMG: Record<string, string> = { mount: 'checkMount', voltage: 'checkVoltage', current: 'checkCurrent', prop: 'checkProp', wiring: 'checkWiring', completeness: 'checkMount' };
 const ALT_IMG: Record<string, string> = { props: 'altProp', batteries: 'altBattery', wiring: 'altWiring' };
 const ALT_ICON: Record<string, IconName> = { props: 'rotate3d', batteries: 'batteryCharging', wiring: 'bookOpen' };
@@ -84,6 +87,7 @@ export default function Checker() {
   const byCat = (slug: string) => items.find((i) => i.product.categorySlug === slug);
   const aio = byCat('flight-controllers')?.product.specs.aio === true;
   const slots = SLOTS.filter(([s]) => !(s === 'esc' && aio));
+  const extraItems = EXTRA_SLOTS.filter(([s]) => byCat(s));
   const rest = report?.checks.filter((c) => c.status !== 'fail' && c.status !== 'warn') ?? [];
   const ordered = report ? [...report.checks.filter((c) => c.status === 'fail'), ...report.checks.filter((c) => c.status === 'warn'), ...rest] : [];
 
@@ -132,7 +136,7 @@ export default function Checker() {
       <div className="workspace">
         <section className="panel">
           <div className="panel__head"><h3>Обрані компоненти</h3><p className="muted">Ціни · USD</p></div>
-          {slots.map(([slug, label]) => {
+          {[...slots, ...extraItems].map(([slug, label]) => {
             const it = byCat(slug);
             if (!it) {
               return (
