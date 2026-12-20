@@ -259,7 +259,16 @@ button { font: inherit; color: inherit; }
   pointer-events: none;
   transform: translateX(-50%) translateY(10px);
 }
-.drone3d__ctrl input[type="range"] { width: 130px; accent-color: var(--accent); cursor: pointer; }
+.drone3d__ctrl input[type="range"] { width: 115px; accent-color: var(--accent); cursor: pointer; }
+.drone3d__wire-legend {
+  position: absolute; left: 50%; bottom: 68px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center;
+  padding: 6px 14px; border-radius: 999px; font-size: 11px; color: var(--text);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  backdrop-filter: blur(12px); border: 1px solid var(--border); z-index: 6;
+}
+.drone3d__wire-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.drone3d__wire-legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 @media (max-width: 1100px) {
   .home-3d-experience { height: auto; min-height: auto; display: flex; flex-direction: column-reverse; }
   .hero-overlay { position: static; transform: none; left: auto; height: auto; min-height: auto; padding: 24px var(--pad-x) 8px; }

@@ -13,7 +13,6 @@ type PartSpec = {
   offset: [number, number, number];
   side: 'left' | 'right';
   topPct: number;
-  anchorBias?: [number, number, number];
 };
 
 const PARTS: PartSpec[] = [
@@ -26,7 +25,6 @@ const PARTS: PartSpec[] = [
     offset: [0, 0.84, 0],
     side: 'right',
     topPct: 14,
-    anchorBias: [0.35, 0, -0.25],
   },
   {
     key: 'Battery_Pack',
@@ -77,7 +75,6 @@ const PARTS: PartSpec[] = [
     offset: [0, 0.22, 0],
     side: 'right',
     topPct: 52,
-    anchorBias: [0.38, 0, 0.25],
   },
   {
     key: 'Frame_Top',
@@ -92,8 +89,8 @@ const PARTS: PartSpec[] = [
   {
     key: 'Electronics',
     num: 8,
-    title: 'ESC / VTX модуль',
-    sub: 'Регулятор 4-in-1 та відео',
+    title: 'ESC / Стек',
+    sub: 'Регулятор 4-in-1',
     to: '/catalog?category=esc',
     offset: [0, -0.44, 0],
     side: 'right',
@@ -210,6 +207,73 @@ function analyzeMeshComponents(mesh: THREE.Mesh) {
   }
 
   return { geom, idx, vGroup, find, comps };
+}
+
+/**
+ * Обчислює точний локальний центр деталі виключно по активних індексах трикутників,
+ * а не по всьому vertex-буферу. Для множинних деталей (мотори, пропелери, антени)
+ * обирає центр конкретного репрезентативного елемента, щоб лінія вела строго в нього.
+ */
+function computeAccurateLocalAnchor(node: THREE.Object3D, key: string): THREE.Vector3 {
+  node.updateMatrixWorld(true);
+  const invNode = node.matrixWorld.clone().invert();
+  const v = new THREE.Vector3();
+
+  // Для пропелерів (4 pivot-групи) беремо центр першого правого пропелера
+  if (key === 'Motor_Top') {
+    const pivots = node.children.filter((ch) => ch.name === 'Prop_Pivot');
+    if (pivots.length) {
+      // Беремо найправіший/найближчий до правої сторони екрана пропелер
+      const target = pivots.reduce((best, cur) => (cur.position.x > best.position.x ? cur : best), pivots[0]);
+      target.updateMatrixWorld(true);
+      v.set(0, 0, 0).applyMatrix4(target.matrixWorld).applyMatrix4(invNode);
+      return v;
+    }
+  }
+
+  const pts: THREE.Vector3[] = [];
+  node.traverse((ch) => {
+    if (!(ch as THREE.Mesh).isMesh) return;
+    const m = ch as THREE.Mesh;
+    const geom = m.geometry as THREE.BufferGeometry;
+    const pos = geom.getAttribute('position');
+    const idx = geom.getIndex();
+    if (!pos) return;
+
+    m.updateMatrixWorld(true);
+    const toLocal = m.matrixWorld.clone().premultiply(invNode);
+
+    if (key === 'Motor_Rotor' || key === 'VTX_Antennas') {
+      const analysis = analyzeMeshComponents(m);
+      if (analysis && analysis.comps.size > 0) {
+        // Обираємо компонент, що відповідає одному конкретному мотору чи антені
+        const list = [...analysis.comps.values()];
+        const chosen = list.reduce((best, cur) => {
+          if (key === 'Motor_Rotor') return cur.cx > best.cx ? cur : best;
+          return cur.cx > best.cx ? cur : best;
+        }, list[0]);
+        v.set(chosen.cx, chosen.cy, chosen.cz).applyMatrix4(toLocal);
+        pts.push(v.clone());
+        return;
+      }
+    }
+
+    if (idx) {
+      const step = Math.max(1, Math.floor(idx.count / 900));
+      for (let i = 0; i < idx.count; i += step) {
+        const vi = idx.getX(i);
+        pts.push(new THREE.Vector3(pos.getX(vi), pos.getY(vi), pos.getZ(vi)).applyMatrix4(toLocal));
+      }
+    } else {
+      for (let i = 0; i < pos.count; i++) {
+        pts.push(new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(toLocal));
+      }
+    }
+  });
+
+  if (!pts.length) return new THREE.Vector3(0, 0, 0);
+  const box = new THREE.Box3().setFromPoints(pts);
+  return box.getCenter(new THREE.Vector3());
 }
 
 function buildSubPartGroup(
@@ -366,6 +430,7 @@ function extractSpinningProps(motorTopNode: THREE.Object3D): { pivot: THREE.Grou
 
     const pMesh = new THREE.Mesh(pGeom, mesh.material);
     const pivot = new THREE.Group();
+    pivot.name = 'Prop_Pivot';
     pivot.position.set(pivotX, pivotY, 0);
     pivot.add(pMesh);
     motorTopNode.add(pivot);
@@ -377,6 +442,122 @@ function extractSpinningProps(motorTopNode: THREE.Object3D): { pivot: THREE.Grou
   return pivots;
 }
 
+type WireSpec = {
+  from: THREE.Object3D;
+  to: THREE.Object3D;
+  fromLocal: THREE.Vector3;
+  toLocal: THREE.Vector3;
+  color: number;
+  radius: number;
+  arcY: number;
+};
+
+/**
+ * Створює 3D-проводку (XT60, ESC↔FC шлейф, Камера, VTX/RX, 4 мотори) з динамічним оновленням кривих.
+ */
+function createDynamicWiringHarness(
+  modelGroup: THREE.Group,
+  nodeAnchors: Record<string, { node: THREE.Object3D; localCenter: THREE.Vector3 }>,
+  motorNode: THREE.Object3D | null | undefined,
+) {
+  const wiringGroup = new THREE.Group();
+  wiringGroup.visible = false;
+  modelGroup.add(wiringGroup);
+
+  const specs: WireSpec[] = [];
+  const esc = nodeAnchors['Electronics'];
+  const fc = nodeAnchors['Controller_Top'];
+  const bat = nodeAnchors['Battery_Pack'];
+  const cam = nodeAnchors['FPV_Camera'];
+  const vtx = nodeAnchors['VTX_Module'];
+  const ant = nodeAnchors['VTX_Antennas'];
+
+  if (bat && esc) {
+    specs.push({ from: bat.node, to: esc.node, fromLocal: bat.localCenter.clone(), toLocal: esc.localCenter.clone(), color: 0xef4444, radius: 0.016, arcY: 0.06 });
+  }
+  if (esc && fc) {
+    specs.push({ from: esc.node, to: fc.node, fromLocal: esc.localCenter.clone(), toLocal: fc.localCenter.clone(), color: 0x38bdf8, radius: 0.014, arcY: 0.02 });
+  }
+  if (cam && fc) {
+    specs.push({ from: cam.node, to: fc.node, fromLocal: cam.localCenter.clone(), toLocal: fc.localCenter.clone(), color: 0xf59e0b, radius: 0.011, arcY: 0.05 });
+  }
+  if (fc && vtx) {
+    specs.push({ from: fc.node, to: vtx.node, fromLocal: fc.localCenter.clone(), toLocal: vtx.localCenter.clone(), color: 0x22c55e, radius: 0.011, arcY: 0.04 });
+  }
+  if (vtx && ant) {
+    specs.push({ from: vtx.node, to: ant.node, fromLocal: vtx.localCenter.clone(), toLocal: ant.localCenter.clone(), color: 0xeab308, radius: 0.011, arcY: 0.03 });
+  }
+
+  // Підключаємо всі 4 мотори до ESC
+  if (esc && motorNode) {
+    let motorMesh: THREE.Mesh | null = null;
+    motorNode.traverse((ch) => {
+      if (!motorMesh && (ch as THREE.Mesh).isMesh) motorMesh = ch as THREE.Mesh;
+    });
+    if (motorMesh) {
+      const analysis = analyzeMeshComponents(motorMesh);
+      if (analysis) {
+        // Беремо 4 найбільших компоненти моторів
+        const tops = [...analysis.comps.values()]
+          .sort((a, b) => b.tris - a.tris)
+          .slice(0, 4);
+        motorNode.updateMatrixWorld(true);
+        const invModel = modelGroup.matrixWorld.clone().invert();
+        const mToLocal = (motorMesh as THREE.Mesh).matrixWorld.clone().premultiply(invModel);
+        const motorToNode = (motorMesh as THREE.Mesh).matrixWorld.clone().premultiply(motorNode.matrixWorld.clone().invert());
+        void mToLocal;
+
+        for (const c of tops) {
+          const mCenter = new THREE.Vector3(c.cx, c.cy, c.cz).applyMatrix4(motorToNode);
+          specs.push({
+            from: esc.node,
+            to: motorNode,
+            fromLocal: esc.localCenter.clone(),
+            toLocal: mCenter,
+            color: 0xa855f7,
+            radius: 0.011,
+            arcY: -0.02,
+          });
+        }
+      }
+    }
+  }
+
+  const meshes: { mesh: THREE.Mesh; spec: WireSpec }[] = [];
+  for (const s of specs) {
+    const mat = new THREE.MeshStandardMaterial({
+      color: s.color,
+      emissive: s.color,
+      emissiveIntensity: 0.75,
+      roughness: 0.3,
+      metalness: 0.1,
+    });
+    const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(), new THREE.Vector3(0, 0.1, 0), new THREE.Vector3()]);
+    const geom = new THREE.TubeGeometry(curve, 16, s.radius, 8, false);
+    const mesh = new THREE.Mesh(geom, mat);
+    wiringGroup.add(mesh);
+    meshes.push({ mesh, spec: s });
+  }
+
+  const update = () => {
+    if (!wiringGroup.visible) return;
+    modelGroup.updateMatrixWorld(true);
+    const invGroup = modelGroup.matrixWorld.clone().invert();
+
+    for (const item of meshes) {
+      const pStart = item.spec.fromLocal.clone().applyMatrix4(item.spec.from.matrixWorld).applyMatrix4(invGroup);
+      const pEnd = item.spec.toLocal.clone().applyMatrix4(item.spec.to.matrixWorld).applyMatrix4(invGroup);
+      const mid = pStart.clone().add(pEnd).multiplyScalar(0.5);
+      mid.y += item.spec.arcY;
+      const curve = new THREE.CatmullRomCurve3([pStart, mid, pEnd]);
+      item.mesh.geometry.dispose();
+      item.mesh.geometry = new THREE.TubeGeometry(curve, 16, item.spec.radius, 8, false);
+    }
+  };
+
+  return { wiringGroup, update };
+}
+
 export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: number }) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -385,8 +566,13 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
   const dotRefs = useRef<Record<string, SVGCircleElement | null>>({});
 
   const [manualExplode, setManualExplode] = useState<number | null>(null);
+  const [autoRotate, setAutoRotate] = useState<boolean>(true);
+  const [wiringMode, setWiringMode] = useState<boolean>(false);
+
   const scrollRef = useRef(scrollProgress);
   const manualRef = useRef<number | null>(null);
+  const autoRotateRef = useRef<boolean>(true);
+  const wiringRef = useRef<boolean>(false);
   const [hovered, setHovered] = useState<string | null>(null);
   const hoveredRef = useRef<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -395,13 +581,14 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
 
   useEffect(() => {
     scrollRef.current = scrollProgress;
-    // Коли користувач повертається догори сторінки, автоматично збираємо дрон назад
     if (scrollProgress < 0.25 && manualExplode !== null) {
       setManualExplode(null);
     }
   }, [scrollProgress, manualExplode]);
 
   useEffect(() => { manualRef.current = manualExplode; }, [manualExplode]);
+  useEffect(() => { autoRotateRef.current = autoRotate; }, [autoRotate]);
+  useEffect(() => { wiringRef.current = wiringMode; }, [wiringMode]);
   useEffect(() => { hoveredRef.current = hovered; }, [hovered]);
 
   const effectiveExplode = manualExplode !== null
@@ -423,20 +610,16 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(35, stage.clientWidth / Math.max(1, stage.clientHeight), 0.1, 100);
-    camera.position.set(3.15, 1.9, 3.6);
+    camera.position.set(3.25, 1.95, 3.7);
 
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
     controls.enableZoom = false;
     controls.enablePan = false;
-    controls.autoRotate = true;
-    controls.autoRotateSpeed = 0.65;
+    controls.autoRotate = false; // Обертання робимо навколо осі самого дрона (modelGroup.rotation.y)
     controls.minPolarAngle = 0.3;
     controls.maxPolarAngle = Math.PI * 0.65;
-
-    const stopAuto = () => { controls.autoRotate = false; };
-    controls.addEventListener('start', stopAuto);
 
     scene.add(new THREE.AmbientLight(0xffffff, 1.75));
     const keyLight = new THREE.DirectionalLight(0xffffff, 3.1);
@@ -471,13 +654,20 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
       localCenter: THREE.Vector3;
       meshes: THREE.Mesh[];
     };
+    type MatMeta = { mat: THREE.Material; baseOpacity: number; baseTransparent: boolean; baseDepthWrite: boolean };
+
     const tracked: TrackedPart[] = [];
+    const allBodyMats: MatMeta[] = [];
     let propPivots: { pivot: THREE.Group; dir: number }[] = [];
+    let wiringSys: { wiringGroup: THREE.Group; update: () => void } | null = null;
     const modelGroup = new THREE.Group();
     scene.add(modelGroup);
 
     let currentExplode = 0;
-    let currentX = 0;
+    let currentX = stage.clientWidth > 1000 ? 1.15 : 0;
+    modelGroup.position.x = currentX;
+    controls.target.set(currentX, 0, 0);
+    camera.position.x += currentX;
     let disposed = false;
 
     const registerTracked = (spec: PartSpec, node: THREE.Object3D) => {
@@ -492,21 +682,24 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
       const p1 = worldOffset.applyMatrix4(invParent);
       const localOffset = p1.sub(p0);
 
-      const nodeBox = new THREE.Box3().setFromObject(node);
-      const worldCenter = nodeBox.getCenter(new THREE.Vector3());
-      const nodeSize = nodeBox.getSize(new THREE.Vector3());
-      if (spec.anchorBias) {
-        worldCenter.x += spec.anchorBias[0] * nodeSize.x;
-        worldCenter.y += spec.anchorBias[1] * nodeSize.y;
-        worldCenter.z += spec.anchorBias[2] * nodeSize.z;
-      }
-      const localCenter = node.worldToLocal(worldCenter.clone());
+      const localCenter = computeAccurateLocalAnchor(node, spec.key);
 
       const meshes: THREE.Mesh[] = [];
       node.traverse((ch) => {
         if ((ch as THREE.Mesh).isMesh) {
           const m = ch as THREE.Mesh;
-          if (m.material) m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone();
+          if (m.material) {
+            m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone();
+            const mats = Array.isArray(m.material) ? m.material : [m.material];
+            for (const mat of mats) {
+              allBodyMats.push({
+                mat,
+                baseOpacity: mat.opacity,
+                baseTransparent: mat.transparent,
+                baseDepthWrite: mat.depthWrite,
+              });
+            }
+          }
           meshes.push(m);
         }
       });
@@ -551,6 +744,10 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
           if (node) registerTracked(spec, node);
         }
 
+        const anchorMap: Record<string, { node: THREE.Object3D; localCenter: THREE.Vector3 }> = {};
+        for (const t of tracked) anchorMap[t.spec.key] = { node: t.node, localCenter: t.localCenter };
+        wiringSys = createDynamicWiringHarness(modelGroup, anchorMap, root.getObjectByName('Motor_Rotor'));
+
         setLoaded(true);
       },
       undefined,
@@ -575,11 +772,21 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
 
       currentExplode += (targetExplode - currentExplode) * 0.085;
 
-      // На десктопі при scroll=0 зміщуємо дрон праворуч від тексту, при скролі до низу — центруємо і трохи опускаємо нижче заголовка
+      // На широкому екрані при scroll=0 дрон правіше від тексту; при скролі до низу — по центру
       const isWide = stage.clientWidth > 1000;
-      const targetX = isWide ? (1 - Math.min(1, sp * 1.4)) * 0.78 : 0;
+      const targetX = isWide ? (1 - Math.min(1, sp * 1.4)) * 1.15 : 0;
+      const prevX = currentX;
       currentX += (targetX - currentX) * 0.08;
+      const dx = currentX - prevX;
+
       modelGroup.position.x = currentX;
+      controls.target.x += dx;
+      camera.position.x += dx;
+
+      // Обертання строго навколо власного центру дрона (modelGroup)
+      if (autoRotateRef.current) {
+        modelGroup.rotation.y += dt * 0.35;
+      }
 
       const flightFactor = Math.max(0, 1 - currentExplode * 2.2);
       const explodedDropY = -0.22 * currentExplode;
@@ -591,6 +798,20 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
       if (spinSpeed > 0.05) {
         for (const p of propPivots) {
           p.pivot.rotation.z += spinSpeed * dt * p.dir;
+        }
+      }
+
+      // Напівпрозорість моделі в режимі проводки (X-Ray)
+      const isWiring = wiringRef.current;
+      for (const m of allBodyMats) {
+        if (isWiring) {
+          m.mat.transparent = true;
+          m.mat.opacity = 0.16;
+          m.mat.depthWrite = false;
+        } else {
+          m.mat.transparent = m.baseTransparent;
+          m.mat.opacity = m.baseOpacity;
+          m.mat.depthWrite = m.baseDepthWrite;
         }
       }
 
@@ -609,11 +830,15 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
         }
       }
 
+      if (wiringSys) {
+        wiringSys.wiringGroup.visible = isWiring;
+        if (isWiring) wiringSys.update();
+      }
+
       controls.update();
       modelGroup.updateMatrixWorld(true);
       renderer.render(scene, camera);
 
-      // Синхронне оновлення SVG-ліній безпосередньо в DOM кожного кадру (0-frame lag)
       const svg = leaderSvgRef.current;
       if (svg && tracked.length) {
         const w = stage.clientWidth;
@@ -650,7 +875,6 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
       disposed = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
-      controls.removeEventListener('start', stopAuto);
       controls.dispose();
       renderer.dispose();
     };
@@ -714,6 +938,17 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
           </Link>
         ))}
 
+        {wiringMode && showControls && (
+          <div className="drone3d__wire-legend">
+            <span><i style={{ background: '#ef4444' }} /> АКБ → ESC</span>
+            <span><i style={{ background: '#38bdf8' }} /> ESC ↔ FC</span>
+            <span><i style={{ background: '#f59e0b' }} /> Камера → FC</span>
+            <span><i style={{ background: '#22c55e' }} /> FC → RX/VTX</span>
+            <span><i style={{ background: '#eab308' }} /> VTX → Антена</span>
+            <span><i style={{ background: '#a855f7' }} /> ESC → Мотори</span>
+          </div>
+        )}
+
         <div className={`drone3d__ctrl${showControls ? '' : ' is-hidden'}`}>
           <button
             type="button"
@@ -731,6 +966,22 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
             onChange={(e) => setManualExplode(Number(e.target.value))}
             aria-label="Ступінь розбору 3D-дрона"
           />
+          <button
+            type="button"
+            className={`btn btn--sm ${autoRotate ? 'btn--primary' : 'btn--secondary'}`}
+            onClick={() => setAutoRotate((v) => !v)}
+            title="Увімкнути або вимкнути автообертання дрона"
+          >
+            {autoRotate ? 'Обертання: Увімк' : 'Обертання: Вимк'}
+          </button>
+          <button
+            type="button"
+            className={`btn btn--sm ${wiringMode ? 'btn--primary' : 'btn--secondary'}`}
+            onClick={() => setWiringMode((v) => !v)}
+            title="Показати схему проводки всередині дрона"
+          >
+            {wiringMode ? 'Проводка: Увімк' : 'Проводка'}
+          </button>
           {manualExplode !== null && (
             <button
               type="button"
