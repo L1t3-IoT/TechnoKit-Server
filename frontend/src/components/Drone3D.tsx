@@ -4,6 +4,64 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
+export type AssemblyStep = {
+  id: string;
+  keys: string[];
+  title: string;
+  why: string;
+};
+
+export const ASSEMBLY_STEPS: AssemblyStep[] = [
+  {
+    id: 'frame',
+    keys: ['Frame_Top'],
+    title: 'Крок 1: Карбонова рама',
+    why: 'Несуча основа 3K-карбон — поглинає удари при падіннях та задає геометричні розміри під стек і пропелери.',
+  },
+  {
+    id: 'esc',
+    keys: ['Electronics'],
+    title: 'Крок 2: Регулятор обертів (ESC 4-in-1)',
+    why: 'Встановлюється в центр рами та розподіляє силовий струм від акумулятора на кожен із 4 моторів.',
+  },
+  {
+    id: 'fc',
+    keys: ['Controller_Top'],
+    title: 'Крок 3: Польотний контролер (FC)',
+    why: '«Мозок» дрона з гіроскопом — з’єднується з ESC через 8-pin шлейф, зчитує нахили й керує стабілізацією.',
+  },
+  {
+    id: 'motors',
+    keys: ['Motor_Rotor'],
+    title: 'Крок 4: Безколекторні мотори (4×)',
+    why: 'Кріпляться на кінцях променів (16×16 або 19×19 мм) і перетворюють електричні імпульси від ESC в обертання.',
+  },
+  {
+    id: 'camera',
+    keys: ['FPV_Camera'],
+    title: 'Крок 5: FPV-камера',
+    why: 'Монтується в передню алюмінієву або карбонову клітку, щоб пілот бачив картинку в реальному часі без затримок.',
+  },
+  {
+    id: 'vtx',
+    keys: ['VTX_Module'],
+    title: 'Крок 6: Приймач (RX) та відеопередавач (VTX)',
+    why: 'Приймач отримує команди з пульта (ELRS/Crossfire), а VTX транслює відео з камери на окуляри пілота.',
+  },
+  {
+    id: 'antennas',
+    keys: ['VTX_Antennas'],
+    title: 'Крок 7: Антени 5.8 GHz',
+    why: 'Забезпечують стабільний відеозв’язок на дистанції. Важливо: ніколи не вмикайте VTX без прикрученої антени!',
+  },
+  {
+    id: 'props_bat',
+    keys: ['Motor_Top', 'Battery_Pack'],
+    title: 'Крок 8: Пропелери та LiPo акумулятор',
+    why: 'Ставимо 4 пропелери (2 CW + 2 CCW) та фіксуємо батарею зверху — збірка завершена, дрон готовий до польоту!',
+  },
+];
+
 type PartSpec = {
   key: string;
   num: number;
@@ -209,21 +267,14 @@ function analyzeMeshComponents(mesh: THREE.Mesh) {
   return { geom, idx, vGroup, find, comps };
 }
 
-/**
- * Обчислює точний локальний центр деталі виключно по активних індексах трикутників,
- * а не по всьому vertex-буферу. Для множинних деталей (мотори, пропелери, антени)
- * обирає центр конкретного репрезентативного елемента, щоб лінія вела строго в нього.
- */
 function computeAccurateLocalAnchor(node: THREE.Object3D, key: string): THREE.Vector3 {
   node.updateMatrixWorld(true);
   const invNode = node.matrixWorld.clone().invert();
   const v = new THREE.Vector3();
 
-  // Для пропелерів (4 pivot-групи) беремо центр першого правого пропелера
   if (key === 'Motor_Top') {
     const pivots = node.children.filter((ch) => ch.name === 'Prop_Pivot');
     if (pivots.length) {
-      // Беремо найправіший/найближчий до правої сторони екрана пропелер
       const target = pivots.reduce((best, cur) => (cur.position.x > best.position.x ? cur : best), pivots[0]);
       target.updateMatrixWorld(true);
       v.set(0, 0, 0).applyMatrix4(target.matrixWorld).applyMatrix4(invNode);
@@ -246,12 +297,8 @@ function computeAccurateLocalAnchor(node: THREE.Object3D, key: string): THREE.Ve
     if (key === 'Motor_Rotor' || key === 'VTX_Antennas') {
       const analysis = analyzeMeshComponents(m);
       if (analysis && analysis.comps.size > 0) {
-        // Обираємо компонент, що відповідає одному конкретному мотору чи антені
         const list = [...analysis.comps.values()];
-        const chosen = list.reduce((best, cur) => {
-          if (key === 'Motor_Rotor') return cur.cx > best.cx ? cur : best;
-          return cur.cx > best.cx ? cur : best;
-        }, list[0]);
+        const chosen = list.reduce((best, cur) => (cur.cx > best.cx ? cur : best), list[0]);
         v.set(chosen.cx, chosen.cy, chosen.cz).applyMatrix4(toLocal);
         pts.push(v.clone());
         return;
@@ -452,9 +499,6 @@ type WireSpec = {
   arcY: number;
 };
 
-/**
- * Створює 3D-проводку (XT60, ESC↔FC шлейф, Камера, VTX/RX, 4 мотори) з динамічним оновленням кривих.
- */
 function createDynamicWiringHarness(
   modelGroup: THREE.Group,
   nodeAnchors: Record<string, { node: THREE.Object3D; localCenter: THREE.Vector3 }>,
@@ -488,7 +532,6 @@ function createDynamicWiringHarness(
     specs.push({ from: vtx.node, to: ant.node, fromLocal: vtx.localCenter.clone(), toLocal: ant.localCenter.clone(), color: 0xeab308, radius: 0.011, arcY: 0.03 });
   }
 
-  // Підключаємо всі 4 мотори до ESC
   if (esc && motorNode) {
     let motorMesh: THREE.Mesh | null = null;
     motorNode.traverse((ch) => {
@@ -497,16 +540,9 @@ function createDynamicWiringHarness(
     if (motorMesh) {
       const analysis = analyzeMeshComponents(motorMesh);
       if (analysis) {
-        // Беремо 4 найбільших компоненти моторів
-        const tops = [...analysis.comps.values()]
-          .sort((a, b) => b.tris - a.tris)
-          .slice(0, 4);
+        const tops = [...analysis.comps.values()].sort((a, b) => b.tris - a.tris).slice(0, 4);
         motorNode.updateMatrixWorld(true);
-        const invModel = modelGroup.matrixWorld.clone().invert();
-        const mToLocal = (motorMesh as THREE.Mesh).matrixWorld.clone().premultiply(invModel);
         const motorToNode = (motorMesh as THREE.Mesh).matrixWorld.clone().premultiply(motorNode.matrixWorld.clone().invert());
-        void mToLocal;
-
         for (const c of tops) {
           const mCenter = new THREE.Vector3(c.cx, c.cy, c.cz).applyMatrix4(motorToNode);
           specs.push({
@@ -581,7 +617,7 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
 
   useEffect(() => {
     scrollRef.current = scrollProgress;
-    if (scrollProgress < 0.25 && manualExplode !== null) {
+    if ((scrollProgress < 0.14 || scrollProgress >= 0.45) && manualExplode !== null) {
       setManualExplode(null);
     }
   }, [scrollProgress, manualExplode]);
@@ -591,11 +627,16 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
   useEffect(() => { wiringRef.current = wiringMode; }, [wiringMode]);
   useEffect(() => { hoveredRef.current = hovered; }, [hovered]);
 
-  const effectiveExplode = manualExplode !== null
+  const inExplodedPhase = scrollProgress >= 0.12 && scrollProgress < 0.45;
+  const inAssemblyPhase = scrollProgress >= 0.45;
+  const effectiveExplode = manualExplode !== null && inExplodedPhase
     ? manualExplode
-    : Math.max(0, Math.min(1, (scrollProgress - 0.18) / 0.68));
-  const showCallouts = loaded && effectiveExplode > 0.35;
-  const showControls = loaded && scrollProgress >= 0.25;
+    : inExplodedPhase
+    ? Math.max(0, Math.min(1, (scrollProgress - 0.12) / 0.22))
+    : 0;
+
+  const showCallouts = loaded && inExplodedPhase && effectiveExplode > 0.35;
+  const showControls = loaded && scrollProgress >= 0.14;
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -617,7 +658,7 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
     controls.dampingFactor = 0.06;
     controls.enableZoom = false;
     controls.enablePan = false;
-    controls.autoRotate = false; // Обертання робимо навколо осі самого дрона (modelGroup.rotation.y)
+    controls.autoRotate = false;
     controls.minPolarAngle = 0.3;
     controls.maxPolarAngle = Math.PI * 0.65;
 
@@ -653,6 +694,8 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
       localOffset: THREE.Vector3;
       localCenter: THREE.Vector3;
       meshes: THREE.Mesh[];
+      stepIdx: number;
+      currentStepOffset: number;
     };
     type MatMeta = { mat: THREE.Material; baseOpacity: number; baseTransparent: boolean; baseDepthWrite: boolean };
 
@@ -664,10 +707,7 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
     scene.add(modelGroup);
 
     let currentExplode = 0;
-    let currentX = stage.clientWidth > 1000 ? 1.15 : 0;
-    modelGroup.position.x = currentX;
-    controls.target.set(currentX, 0, 0);
-    camera.position.x += currentX;
+    let currentViewShift = stage.clientWidth > 1000 ? 1 : 0;
     let disposed = false;
 
     const registerTracked = (spec: PartSpec, node: THREE.Object3D) => {
@@ -683,6 +723,7 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
       const localOffset = p1.sub(p0);
 
       const localCenter = computeAccurateLocalAnchor(node, spec.key);
+      const stepIdx = Math.max(0, ASSEMBLY_STEPS.findIndex((s) => s.keys.includes(spec.key)));
 
       const meshes: THREE.Mesh[] = [];
       node.traverse((ch) => {
@@ -704,7 +745,7 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
         }
       });
 
-      tracked.push({ spec, node, basePos, localOffset, localCenter, meshes });
+      tracked.push({ spec, node, basePos, localOffset, localCenter, meshes, stepIdx, currentStepOffset: 0 });
     };
 
     const loader = new GLTFLoader();
@@ -766,31 +807,44 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
       const elapsed = clock.elapsedTime;
 
       const sp = scrollRef.current;
-      const targetExplode = manualRef.current !== null
-        ? manualRef.current
-        : Math.max(0, Math.min(1, (sp - 0.18) / 0.68));
+      const w = stage.clientWidth;
+      const h = Math.max(360, stage.clientHeight);
+      const isWide = w > 1000;
 
-      currentExplode += (targetExplode - currentExplode) * 0.085;
+      // Зсув дрона вправо через camera.setViewOffset: при scroll=0 дрон чітко справа від тексту,
+      // а при прокрутці плавно стає по центру, при цьому центр обертання (0,0,0) не змінюється!
+      const targetShift = isWide ? Math.max(0, 1 - sp / 0.14) : 0;
+      currentViewShift += (targetShift - currentViewShift) * 0.1;
+      if (currentViewShift > 0.002) {
+        const shiftPx = w * 0.19 * currentViewShift;
+        camera.setViewOffset(w, h, -shiftPx, 0, w, h);
+      } else {
+        camera.clearViewOffset();
+      }
 
-      // На широкому екрані при scroll=0 дрон правіше від тексту; при скролі до низу — по центру
-      const isWide = stage.clientWidth > 1000;
-      const targetX = isWide ? (1 - Math.min(1, sp * 1.4)) * 1.15 : 0;
-      const prevX = currentX;
-      currentX += (targetX - currentX) * 0.08;
-      const dx = currentX - prevX;
-
-      modelGroup.position.x = currentX;
-      controls.target.x += dx;
-      camera.position.x += dx;
-
-      // Обертання строго навколо власного центру дрона (modelGroup)
       if (autoRotateRef.current) {
         modelGroup.rotation.y += dt * 0.35;
       }
 
-      const flightFactor = Math.max(0, 1 - currentExplode * 2.2);
-      const explodedDropY = -0.22 * currentExplode;
-      modelGroup.position.y = explodedDropY + Math.sin(elapsed * 2.4) * 0.065 * flightFactor;
+      const phaseExploded = sp >= 0.12 && sp < 0.45;
+      const phaseAssembly = sp >= 0.45;
+
+      const targetExplode = phaseExploded
+        ? (manualRef.current !== null ? manualRef.current : Math.max(0, Math.min(1, (sp - 0.12) / 0.22)))
+        : 0;
+
+      currentExplode += (targetExplode - currentExplode) * 0.09;
+
+      const assemblyProgress = phaseAssembly ? Math.min(1, (sp - 0.45) / 0.52) : 0;
+      const allAssembled = phaseAssembly && assemblyProgress >= 0.96;
+
+      // Політ і обертання пропелерів на початковому екрані та після повної збірки
+      const flightFactor = phaseAssembly
+        ? (allAssembled ? 1 : 0)
+        : Math.max(0, 1 - currentExplode * 2.2);
+
+      const dropY = phaseExploded ? -0.22 * currentExplode : phaseAssembly ? -0.14 : 0;
+      modelGroup.position.y = dropY + Math.sin(elapsed * 2.4) * 0.065 * flightFactor;
       modelGroup.rotation.z = Math.sin(elapsed * 1.5) * 0.032 * flightFactor;
       modelGroup.rotation.x = Math.cos(elapsed * 1.8) * 0.024 * flightFactor;
 
@@ -801,7 +855,6 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
         }
       }
 
-      // Напівпрозорість моделі в режимі проводки (X-Ray)
       const isWiring = wiringRef.current;
       for (const m of allBodyMats) {
         if (isWiring) {
@@ -815,8 +868,24 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
         }
       }
 
+      const totalSteps = ASSEMBLY_STEPS.length;
       for (const item of tracked) {
-        item.node.position.copy(item.basePos).addScaledVector(item.localOffset, currentExplode);
+        if (phaseAssembly) {
+          const stepStart = item.stepIdx / totalSteps;
+          const stepEnd = (item.stepIdx + 0.75) / totalSteps;
+          const rawT = (assemblyProgress - stepStart) / (stepEnd - stepStart);
+          const t = Math.max(0, Math.min(1, rawT));
+
+          item.node.visible = rawT > -0.08;
+          // Деталь прилітає зі свого розібраного положення на місце збірки
+          const targetStepOffset = item.node.visible ? (1 - t) : 1;
+          item.currentStepOffset += (targetStepOffset - item.currentStepOffset) * 0.14;
+          item.node.position.copy(item.basePos).addScaledVector(item.localOffset, item.currentStepOffset);
+        } else {
+          item.node.visible = true;
+          item.currentStepOffset = currentExplode;
+          item.node.position.copy(item.basePos).addScaledVector(item.localOffset, currentExplode);
+        }
 
         const isHov = hoveredRef.current === item.spec.key;
         for (const m of item.meshes) {
@@ -840,9 +909,7 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
       renderer.render(scene, camera);
 
       const svg = leaderSvgRef.current;
-      if (svg && tracked.length) {
-        const w = stage.clientWidth;
-        const h = stage.clientHeight;
+      if (svg && tracked.length && phaseExploded) {
         for (const item of tracked) {
           const poly = polyRefs.current[item.spec.key];
           const dot = dotRefs.current[item.spec.key];
@@ -950,22 +1017,26 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
         )}
 
         <div className={`drone3d__ctrl${showControls ? '' : ' is-hidden'}`}>
-          <button
-            type="button"
-            className="btn btn--secondary btn--sm"
-            onClick={() => setManualExplode(isExploded ? 0 : 1)}
-          >
-            {isExploded ? 'Зібрати' : 'Розібрати'}
-          </button>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={effectiveExplode}
-            onChange={(e) => setManualExplode(Number(e.target.value))}
-            aria-label="Ступінь розбору 3D-дрона"
-          />
+          {!inAssemblyPhase && (
+            <>
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                onClick={() => setManualExplode(isExploded ? 0 : 1)}
+              >
+                {isExploded ? 'Зібрати' : 'Розібрати'}
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={effectiveExplode}
+                onChange={(e) => setManualExplode(Number(e.target.value))}
+                aria-label="Ступінь розбору 3D-дрона"
+              />
+            </>
+          )}
           <button
             type="button"
             className={`btn btn--sm ${autoRotate ? 'btn--primary' : 'btn--secondary'}`}
@@ -982,7 +1053,7 @@ export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: numbe
           >
             {wiringMode ? 'Проводка: Увімк' : 'Проводка'}
           </button>
-          {manualExplode !== null && (
+          {manualExplode !== null && !inAssemblyPhase && (
             <button
               type="button"
               className="link-btn"

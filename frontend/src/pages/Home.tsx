@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { Icon } from '../icons';
-import Drone3D from '../components/Drone3D';
+import Drone3D, { ASSEMBLY_STEPS } from '../components/Drone3D';
 
 export default function Home() {
   const [stats, setStats] = useState<{ products: number; categories: number; drones: number } | null>(null);
@@ -31,7 +31,20 @@ export default function Home() {
     };
   }, []);
 
-  const explodedLabelOpacity = Math.max(0, Math.min(1, (scrollProgress - 0.5) / 0.35));
+  // Phase 2: Exploded View caption (0.18 .. 0.42)
+  const inExplodedPhase = scrollProgress >= 0.18 && scrollProgress < 0.45;
+  const explodedLabelOpacity = inExplodedPhase
+    ? Math.min(1, (scrollProgress - 0.18) / 0.1) * Math.min(1, (0.45 - scrollProgress) / 0.06)
+    : 0;
+
+  // Phase 3: Step-by-step Assembly (0.45 .. 1.00)
+  const inAssemblyPhase = scrollProgress >= 0.45;
+  const assemblyProgress = inAssemblyPhase ? Math.min(1, (scrollProgress - 0.45) / 0.52) : 0;
+  const activeStepIdx = Math.min(
+    ASSEMBLY_STEPS.length - 1,
+    Math.floor(assemblyProgress * ASSEMBLY_STEPS.length),
+  );
+  const activeStep = ASSEMBLY_STEPS[activeStepIdx];
 
   return (
     <>
@@ -48,6 +61,21 @@ export default function Home() {
             <h2>Кожна деталь на своєму місці</h2>
             <p className="muted">Натисніть на будь-який компонент, щоб перейти до сумісних деталей у каталозі.</p>
           </div>
+
+          {inAssemblyPhase && (
+            <div className="assembly-hud">
+              <div className="assembly-hud__top">
+                <span className="assembly-hud__step">Крок {activeStepIdx + 1} із {ASSEMBLY_STEPS.length}</span>
+                <div className="assembly-hud__dots">
+                  {ASSEMBLY_STEPS.map((s, i) => (
+                    <i key={s.id} className={i <= activeStepIdx ? 'is-done' : ''} />
+                  ))}
+                </div>
+              </div>
+              <h3>{activeStep.title}</h3>
+              <p className="muted">{activeStep.why}</p>
+            </div>
+          )}
         </div>
 
         <div className="hero-overlay">
@@ -67,7 +95,7 @@ export default function Home() {
               <div><dt>{stats?.categories ?? '—'}</dt><dd>категорій</dd></div>
               <div><dt>{stats?.drones ?? '—'}</dt><dd>готових збірок</dd></div>
             </dl>
-            <p className="scroll-hint muted">↓ Гортайте вниз, щоб розібрати 3D-модель</p>
+            <p className="scroll-hint muted">↓ Гортайте вниз: розбір моделі та покрокова збірка</p>
           </div>
         </div>
       </section>
