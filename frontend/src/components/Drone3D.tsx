@@ -21,80 +21,112 @@ const PARTS: PartSpec[] = [
     key: 'Motor_Top',
     num: 1,
     title: 'Пропелери',
-    sub: 'Тяга та баланс',
+    sub: 'Тяга та баланс 4×',
     to: '/catalog?category=props',
-    offset: [0, 0.98, 0],
+    offset: [0, 1.02, 0],
     side: 'right',
-    topPct: 10,
+    topPct: 6,
     anchorBias: [0.35, 0, -0.25],
   },
   {
     key: 'Battery_Pack',
-    num: 6,
+    num: 2,
     title: 'Акумулятор',
-    sub: 'LiPo живлення',
+    sub: 'LiPo 4S / 6S живлення',
     to: '/catalog?category=batteries',
-    offset: [0, 0.85, 0],
+    offset: [0, 0.88, 0],
     side: 'left',
-    topPct: 12,
+    topPct: 8,
+  },
+  {
+    key: 'FPV_Camera',
+    num: 3,
+    title: 'FPV-камера',
+    sub: 'Оптика та сенсор',
+    to: '/catalog?category=cameras',
+    offset: [0, 0.24, 0.72],
+    side: 'left',
+    topPct: 30,
+  },
+  {
+    key: 'VTX_Antennas',
+    num: 4,
+    title: 'Антени VTX',
+    sub: '5.8 GHz RHCP',
+    to: '/catalog?category=antennas',
+    offset: [0, 0.52, -0.72],
+    side: 'right',
+    topPct: 28,
   },
   {
     key: 'Controller_Top',
-    num: 2,
+    num: 5,
     title: 'Польотний контролер',
-    sub: 'Мозок і верхня дека',
+    sub: 'F405 / F7 + гіроскоп',
     to: '/catalog?category=flight-controllers',
     offset: [0, 0.52, 0],
     side: 'left',
-    topPct: 38,
+    topPct: 52,
   },
   {
     key: 'Motor_Rotor',
-    num: 3,
+    num: 6,
     title: 'Мотори',
     sub: 'Безколекторні 4×',
     to: '/catalog?category=motors',
-    offset: [0, 0.28, 0],
+    offset: [0, 0.26, 0],
     side: 'right',
-    topPct: 44,
+    topPct: 50,
     anchorBias: [0.38, 0, 0.25],
   },
   {
     key: 'Frame_Top',
-    num: 4,
-    title: 'Рама',
-    sub: 'Карбоновий каркас',
+    num: 7,
+    title: 'Карбонова рама',
+    sub: '3K каркас + промені',
     to: '/catalog?category=frames',
     offset: [0, 0, 0],
     side: 'left',
-    topPct: 68,
+    topPct: 74,
   },
   {
     key: 'Electronics',
-    num: 5,
-    title: 'ESC / Електроніка',
-    sub: 'Регулятори й проводка',
+    num: 8,
+    title: 'ESC / VTX модуль',
+    sub: 'Регулятор 4-in-1 та відео',
     to: '/catalog?category=esc',
-    offset: [0, -0.45, 0],
+    offset: [0, -0.52, 0],
     side: 'right',
-    topPct: 76,
+    topPct: 72,
+  },
+  {
+    key: 'VTX_Module',
+    num: 9,
+    title: 'Приймач / VTX',
+    sub: 'ELRS та відеопередавач',
+    to: '/catalog?category=vtx',
+    offset: [0, -0.28, -0.56],
+    side: 'right',
+    topPct: 88,
   },
 ];
 
 type Anchor2D = { x: number; y: number; visible: boolean };
 
-/**
- * Виділяє рідний акумулятор із меша `Electronics` за зв'язаними компонентами геометрії,
- * щоб він анімувався окремо без дублювання та зі збереженням оригінального матеріалу.
- */
-function extractBatteryFromElectronics(electronicsNode: THREE.Object3D): THREE.Object3D | null {
-  let targetMesh: THREE.Mesh | null = null;
-  electronicsNode.traverse((ch) => {
-    if (!targetMesh && (ch as THREE.Mesh).isMesh) targetMesh = ch as THREE.Mesh;
-  });
-  if (!targetMesh) return null;
+type CompInfo = {
+  root: number;
+  min: [number, number, number];
+  max: [number, number, number];
+  cx: number;
+  cy: number;
+  cz: number;
+  sx: number;
+  sy: number;
+  sz: number;
+  tris: number;
+};
 
-  const mesh = targetMesh as THREE.Mesh;
+function analyzeMeshComponents(mesh: THREE.Mesh) {
   const geom = mesh.geometry as THREE.BufferGeometry;
   const posAttr = geom.getAttribute('position');
   const indexAttr = geom.getIndex();
@@ -103,104 +135,282 @@ function extractBatteryFromElectronics(electronicsNode: THREE.Object3D): THREE.O
   const vCount = posAttr.count;
   const idx = indexAttr.array;
 
-  // Зшиваємо вершини за просторовими координатами (щоб UV-шви не розривали деталь)
   const keyMap = new Map<string, number>();
   const vGroup = new Int32Array(vCount);
   for (let i = 0; i < vCount; i++) {
     const k = `${Math.round(posAttr.getX(i) * 1000)}_${Math.round(posAttr.getY(i) * 1000)}_${Math.round(posAttr.getZ(i) * 1000)}`;
     let id = keyMap.get(k);
-    if (id === undefined) { id = keyMap.size; keyMap.set(k, id); }
+    if (id === undefined) {
+      id = keyMap.size;
+      keyMap.set(k, id);
+    }
     vGroup[i] = id;
   }
 
   const n = keyMap.size;
   const parent = new Int32Array(n);
   for (let i = 0; i < n; i++) parent[i] = i;
-  const find = (x: number) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
-  const union = (a: number, b: number) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[rb] = ra; };
+  const find = (x: number) => {
+    while (parent[x] !== x) {
+      parent[x] = parent[parent[x]];
+      x = parent[x];
+    }
+    return x;
+  };
+  const union = (a: number, b: number) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent[rb] = ra;
+  };
 
   for (let i = 0; i < idx.length; i += 3) {
     union(vGroup[idx[i]], vGroup[idx[i + 1]]);
     union(vGroup[idx[i + 1]], vGroup[idx[i + 2]]);
   }
 
-  type CompStats = { min: [number, number, number]; max: [number, number, number]; tris: number };
-  const comps = new Map<number, CompStats>();
+  const comps = new Map<number, CompInfo>();
   for (let i = 0; i < idx.length; i += 3) {
     const root = find(vGroup[idx[i]]);
     let c = comps.get(root);
-    if (!c) { c = { min: [1e9, 1e9, 1e9], max: [-1e9, -1e9, -1e9], tris: 0 }; comps.set(root, c); }
+    if (!c) {
+      c = {
+        root,
+        min: [1e9, 1e9, 1e9],
+        max: [-1e9, -1e9, -1e9],
+        cx: 0,
+        cy: 0,
+        cz: 0,
+        sx: 0,
+        sy: 0,
+        sz: 0,
+        tris: 0,
+      };
+      comps.set(root, c);
+    }
     c.tris++;
     for (let j = 0; j < 3; j++) {
       const vi = idx[i + j];
-      const x = posAttr.getX(vi), y = posAttr.getY(vi), z = posAttr.getZ(vi);
-      if (x < c.min[0]) c.min[0] = x; if (x > c.max[0]) c.max[0] = x;
-      if (y < c.min[1]) c.min[1] = y; if (y > c.max[1]) c.max[1] = y;
-      if (z < c.min[2]) c.min[2] = z; if (z > c.max[2]) c.max[2] = z;
+      const x = posAttr.getX(vi);
+      const y = posAttr.getY(vi);
+      const z = posAttr.getZ(vi);
+      if (x < c.min[0]) c.min[0] = x;
+      if (x > c.max[0]) c.max[0] = x;
+      if (y < c.min[1]) c.min[1] = y;
+      if (y > c.max[1]) c.max[1] = y;
+      if (z < c.min[2]) c.min[2] = z;
+      if (z > c.max[2]) c.max[2] = z;
     }
   }
 
-  // Знаходимо центральний прямокутний блок акумулятора (center ~ [0,0,0], витягнутий уздовж Y)
-  const batteryRoots = new Set<number>();
+  for (const c of comps.values()) {
+    c.cx = (c.min[0] + c.max[0]) / 2;
+    c.cy = (c.min[1] + c.max[1]) / 2;
+    c.cz = (c.min[2] + c.max[2]) / 2;
+    c.sx = c.max[0] - c.min[0];
+    c.sy = c.max[1] - c.min[1];
+    c.sz = c.max[2] - c.min[2];
+  }
+
+  return { geom, idx, vGroup, find, comps };
+}
+
+function buildSubPartGroup(
+  sourceNode: THREE.Object3D,
+  sourceMesh: THREE.Mesh,
+  geom: THREE.BufferGeometry,
+  indices: number[],
+  name: string,
+): THREE.Group | null {
+  if (!indices.length) return null;
+  const subGeom = geom.clone();
+  subGeom.setIndex(indices);
+  subGeom.computeBoundingBox();
+  subGeom.computeBoundingSphere();
+
+  const subMesh = new THREE.Mesh(subGeom, sourceMesh.material);
+  subMesh.name = name;
+
+  const group = new THREE.Group();
+  group.name = name;
+  group.position.copy(sourceNode.position);
+  group.quaternion.copy(sourceNode.quaternion);
+  group.scale.copy(sourceNode.scale);
+  group.add(subMesh);
+
+  if (sourceNode.parent) sourceNode.parent.add(group);
+  return group;
+}
+
+/**
+ * Відокремлює від `Electronics` акумулятор, FPV-камеру, антени VTX та задній VTX-модуль,
+ * щоб кожен елемент незалежно розлітався в Exploded View.
+ */
+function splitElectronicsParts(electronicsNode: THREE.Object3D) {
+  let targetMesh: THREE.Mesh | null = null;
+  electronicsNode.traverse((ch) => {
+    if (!targetMesh && (ch as THREE.Mesh).isMesh) targetMesh = ch as THREE.Mesh;
+  });
+  if (!targetMesh) return {};
+
+  const mesh = targetMesh as THREE.Mesh;
+  const analysis = analyzeMeshComponents(mesh);
+  if (!analysis) return {};
+  const { geom, idx, vGroup, find, comps } = analysis;
+
+  const batRoots = new Set<number>();
+  const camRoots = new Set<number>();
+  const antRoots = new Set<number>();
+  const vtxRoots = new Set<number>();
+
   for (const [root, c] of comps) {
-    const sx = c.max[0] - c.min[0];
-    const sy = c.max[1] - c.min[1];
-    const sz = c.max[2] - c.min[2];
-    const cx = (c.max[0] + c.min[0]) / 2;
-    const cy = (c.max[1] + c.min[1]) / 2;
-    const cz = (c.max[2] + c.min[2]) / 2;
-    if (Math.abs(cx) < 0.12 && Math.abs(cy) < 0.12 && Math.abs(cz) < 0.12 && sy > 0.7 && sx < 0.5 && sz > 0.2) {
-      batteryRoots.add(root);
+    if (Math.abs(c.cx) < 0.12 && Math.abs(c.cy) < 0.12 && Math.abs(c.cz) < 0.12 && c.sy > 0.7 && c.sx < 0.5 && c.sz > 0.2) {
+      batRoots.add(root);
+    } else if (c.cy > 0.8 && Math.abs(c.cx) < 0.35) {
+      camRoots.add(root);
+    } else if (c.cy < -1.0 && c.cz > -0.15) {
+      antRoots.add(root);
+    } else if (c.cy < -0.55 && c.cz <= -0.15 && Math.abs(c.cx) < 0.45) {
+      vtxRoots.add(root);
     }
   }
 
-  if (!batteryRoots.size) return null;
+  const batIdx: number[] = [];
+  const camIdx: number[] = [];
+  const antIdx: number[] = [];
+  const vtxIdx: number[] = [];
+  const restIdx: number[] = [];
 
-  const batIndices: number[] = [];
-  const restIndices: number[] = [];
   for (let i = 0; i < idx.length; i += 3) {
-    const root = find(vGroup[idx[i]]);
-    const target = batteryRoots.has(root) ? batIndices : restIndices;
+    const r = find(vGroup[idx[i]]);
+    const target = batRoots.has(r)
+      ? batIdx
+      : camRoots.has(r)
+      ? camIdx
+      : antRoots.has(r)
+      ? antIdx
+      : vtxRoots.has(r)
+      ? vtxIdx
+      : restIdx;
     target.push(idx[i], idx[i + 1], idx[i + 2]);
   }
 
-  const batGeom = geom.clone();
-  batGeom.setIndex(batIndices);
-  batGeom.computeBoundingBox();
-  batGeom.computeBoundingSphere();
-
-  geom.setIndex(restIndices);
+  geom.setIndex(restIdx);
   geom.computeBoundingBox();
   geom.computeBoundingSphere();
 
-  const batMesh = new THREE.Mesh(batGeom, mesh.material);
-  batMesh.name = 'Battery_Pack';
-
-  const batGroup = new THREE.Group();
-  batGroup.name = 'Battery_Pack';
-  batGroup.position.copy(electronicsNode.position);
-  batGroup.quaternion.copy(electronicsNode.quaternion);
-  batGroup.scale.copy(electronicsNode.scale);
-  batGroup.add(batMesh);
-
-  if (electronicsNode.parent) electronicsNode.parent.add(batGroup);
-  return batGroup;
+  return {
+    batteryNode: buildSubPartGroup(electronicsNode, mesh, geom, batIdx, 'Battery_Pack'),
+    cameraNode: buildSubPartGroup(electronicsNode, mesh, geom, camIdx, 'FPV_Camera'),
+    antennaNode: buildSubPartGroup(electronicsNode, mesh, geom, antIdx, 'VTX_Antennas'),
+    vtxNode: buildSubPartGroup(electronicsNode, mesh, geom, vtxIdx, 'VTX_Module'),
+  };
 }
 
-export default function Drone3D() {
+/**
+ * Розбиває `Motor_Top` на 4 окремі пропелери з центрами обертання в осях моторів,
+ * щоб під час польоту вони реалістично крутились!
+ */
+function extractSpinningProps(motorTopNode: THREE.Object3D): { pivot: THREE.Group; dir: number }[] {
+  let targetMesh: THREE.Mesh | null = null;
+  motorTopNode.traverse((ch) => {
+    if (!targetMesh && (ch as THREE.Mesh).isMesh) targetMesh = ch as THREE.Mesh;
+  });
+  if (!targetMesh) return [];
+
+  const mesh = targetMesh as THREE.Mesh;
+  const analysis = analyzeMeshComponents(mesh);
+  if (!analysis) return [];
+  const { geom, idx, vGroup, find, comps } = analysis;
+
+  // 4 пропелери мають розмір > 1.0 у X/Y
+  const propComps = [...comps.values()].filter((c) => c.sx > 1.0 && c.sy > 1.0);
+  if (propComps.length !== 4) return [];
+
+  // Знайдемо 4 гайки (tris ~160, sz < 0.03, cz > 0.2), щоб взяти точні центри моторів
+  const nuts = [...comps.values()].filter((c) => c.cz > 0.2 && c.sx < 0.2);
+
+  const pivots: { pivot: THREE.Group; dir: number }[] = [];
+  const restIdx: number[] = [];
+  const buckets = new Map<number, number[]>();
+  for (const p of propComps) buckets.set(p.root, []);
+
+  // Прив'язуємо гайки до найближчого пропелера
+  const nutOwner = new Map<number, number>();
+  for (const nut of nuts) {
+    let bestRoot = propComps[0].root;
+    let bestDist = 1e9;
+    for (const p of propComps) {
+      const d = Math.hypot(p.cx - nut.cx, p.cy - nut.cy);
+      if (d < bestDist) {
+        bestDist = d;
+        bestRoot = p.root;
+      }
+    }
+    nutOwner.set(nut.root, bestRoot);
+  }
+
+  for (let i = 0; i < idx.length; i += 3) {
+    const r = find(vGroup[idx[i]]);
+    const owner = buckets.has(r) ? r : nutOwner.get(r);
+    if (owner !== undefined) {
+      buckets.get(owner)!.push(idx[i], idx[i + 1], idx[i + 2]);
+    } else {
+      restIdx.push(idx[i], idx[i + 1], idx[i + 2]);
+    }
+  }
+
+  geom.setIndex(restIdx);
+  geom.computeBoundingBox();
+  geom.computeBoundingSphere();
+
+  for (const p of propComps) {
+    const indices = buckets.get(p.root)!;
+    if (!indices.length) continue;
+
+    // Використовуємо найближчу гайку як точну вісь обертання, або центр пропелера
+    const matchedNut = nuts.find((n) => nutOwner.get(n.root) === p.root);
+    const pivotX = matchedNut ? matchedNut.cx : p.cx;
+    const pivotY = matchedNut ? matchedNut.cy : p.cy;
+
+    const pGeom = geom.clone();
+    pGeom.setIndex(indices);
+    pGeom.translate(-pivotX, -pivotY, 0);
+    pGeom.computeBoundingBox();
+    pGeom.computeBoundingSphere();
+
+    const pMesh = new THREE.Mesh(pGeom, mesh.material);
+    const pivot = new THREE.Group();
+    pivot.position.set(pivotX, pivotY, 0);
+    pivot.add(pMesh);
+    motorTopNode.add(pivot);
+
+    // Чергуємо напрямок обертання CW / CCW по діагоналях
+    const dir = (pivotX > 1.5 ? 1 : -1) * (pivotY > -1.5 ? 1 : -1);
+    pivots.push({ pivot, dir });
+  }
+
+  return pivots;
+}
+
+export default function Drone3D({ scrollProgress = 0 }: { scrollProgress?: number }) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [explode, setExplode] = useState(1);
-  const explodeRef = useRef(1);
+  const [manualExplode, setManualExplode] = useState<number | null>(null);
+  const scrollRef = useRef(scrollProgress);
+  const manualRef = useRef<number | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const hoveredRef = useRef<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [anchors, setAnchors] = useState<Record<string, Anchor2D>>({});
-  const [stageSize, setStageSize] = useState({ w: 860, h: 580 });
+  const [stageSize, setStageSize] = useState({ w: 1200, h: 640 });
 
-  useEffect(() => { explodeRef.current = explode; }, [explode]);
+  useEffect(() => { scrollRef.current = scrollProgress; }, [scrollProgress]);
+  useEffect(() => { manualRef.current = manualExplode; }, [manualExplode]);
   useEffect(() => { hoveredRef.current = hovered; }, [hovered]);
+
+  const effectiveExplode = manualExplode !== null ? manualExplode : Math.max(0, Math.min(1, (scrollProgress - 0.15) / 0.7));
+  const showCallouts = loaded && effectiveExplode > 0.45;
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -211,11 +421,11 @@ export default function Drone3D() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.45;
+    renderer.toneMappingExposure = 1.5;
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(35, stage.clientWidth / Math.max(1, stage.clientHeight), 0.1, 100);
-    camera.position.set(2.85, 1.72, 3.15);
+    camera.position.set(2.9, 1.75, 3.3);
 
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = true;
@@ -223,14 +433,14 @@ export default function Drone3D() {
     controls.enableZoom = false;
     controls.enablePan = false;
     controls.autoRotate = true;
-    controls.autoRotateSpeed = 0.75;
+    controls.autoRotateSpeed = 0.65;
     controls.minPolarAngle = 0.3;
     controls.maxPolarAngle = Math.PI * 0.65;
 
     const stopAuto = () => { controls.autoRotate = false; };
     controls.addEventListener('start', stopAuto);
 
-    scene.add(new THREE.AmbientLight(0xffffff, 1.7));
+    scene.add(new THREE.AmbientLight(0xffffff, 1.75));
     const keyLight = new THREE.DirectionalLight(0xffffff, 3.1);
     keyLight.position.set(4, 6, 4);
     scene.add(keyLight);
@@ -239,7 +449,7 @@ export default function Drone3D() {
     rimLight.position.set(-4, 3, -3);
     scene.add(rimLight);
 
-    const fillLight = new THREE.DirectionalLight(0xf97316, 1.1);
+    const fillLight = new THREE.DirectionalLight(0xff6b26, 1.45);
     fillLight.position.set(1, -3, 3);
     scene.add(fillLight);
 
@@ -264,10 +474,12 @@ export default function Drone3D() {
       meshes: THREE.Mesh[];
     };
     const tracked: TrackedPart[] = [];
+    let propPivots: { pivot: THREE.Group; dir: number }[] = [];
     const modelGroup = new THREE.Group();
     scene.add(modelGroup);
 
     let currentExplode = 0;
+    let currentX = 0;
     let disposed = false;
 
     const registerTracked = (spec: PartSpec, node: THREE.Object3D) => {
@@ -322,11 +534,22 @@ export default function Drone3D() {
         modelGroup.updateMatrixWorld(true);
 
         const electronicsNode = root.getObjectByName('Electronics');
-        const batteryNode = electronicsNode ? extractBatteryFromElectronics(electronicsNode) : null;
+        const extracted = electronicsNode ? splitElectronicsParts(electronicsNode) : {};
+        const motorTopNode = root.getObjectByName('Motor_Top');
+        if (motorTopNode) {
+          propPivots = extractSpinningProps(motorTopNode);
+        }
         modelGroup.updateMatrixWorld(true);
 
+        const nodeMap: Record<string, THREE.Object3D | null | undefined> = {
+          Battery_Pack: extracted.batteryNode,
+          FPV_Camera: extracted.cameraNode,
+          VTX_Antennas: extracted.antennaNode,
+          VTX_Module: extracted.vtxNode,
+        };
+
         for (const spec of PARTS) {
-          const node = spec.key === 'Battery_Pack' ? batteryNode : root.getObjectByName(spec.key);
+          const node = spec.key in nodeMap ? nodeMap[spec.key] : root.getObjectByName(spec.key);
           if (node) registerTracked(spec, node);
         }
 
@@ -340,11 +563,40 @@ export default function Drone3D() {
 
     let raf = 0;
     let frame = 0;
+    const clock = new THREE.Clock();
     const projVec = new THREE.Vector3();
 
     const animate = () => {
       raf = requestAnimationFrame(animate);
-      currentExplode += (explodeRef.current - currentExplode) * 0.085;
+      const dt = Math.min(0.05, clock.getDelta());
+      const elapsed = clock.elapsedTime;
+
+      const sp = scrollRef.current;
+      const targetExplode = manualRef.current !== null
+        ? manualRef.current
+        : Math.max(0, Math.min(1, (sp - 0.15) / 0.7));
+
+      currentExplode += (targetExplode - currentExplode) * 0.085;
+
+      // На десктопі при scroll=0 зміщуємо дрон праворуч від тексту, при скролі до низу — центруємо
+      const isWide = stage.clientWidth > 1000;
+      const targetX = isWide ? (1 - Math.min(1, sp * 1.4)) * 0.72 : 0;
+      currentX += (targetX - currentX) * 0.08;
+      modelGroup.position.x = currentX;
+
+      // Політ / зависання, коли модель зібрана
+      const flightFactor = Math.max(0, 1 - currentExplode * 2.2);
+      modelGroup.position.y = Math.sin(elapsed * 2.4) * 0.065 * flightFactor;
+      modelGroup.rotation.z = Math.sin(elapsed * 1.5) * 0.032 * flightFactor;
+      modelGroup.rotation.x = Math.cos(elapsed * 1.8) * 0.024 * flightFactor;
+
+      // Обертання 4-х пропелерів під час польоту
+      const spinSpeed = 24 * flightFactor;
+      if (spinSpeed > 0.05) {
+        for (const p of propPivots) {
+          p.pivot.rotation.z += spinSpeed * dt * p.dir;
+        }
+      }
 
       for (const item of tracked) {
         item.node.position.copy(item.basePos).addScaledVector(item.localOffset, currentExplode);
@@ -365,7 +617,7 @@ export default function Drone3D() {
       renderer.render(scene, camera);
 
       frame++;
-      if (tracked.length && (frame % 2 === 0 || Math.abs(explodeRef.current - currentExplode) > 0.01)) {
+      if (tracked.length && currentExplode > 0.4 && (frame % 2 === 0 || Math.abs(targetExplode - currentExplode) > 0.01)) {
         const w = stage.clientWidth;
         const h = stage.clientHeight;
         const next: Record<string, Anchor2D> = {};
@@ -393,7 +645,7 @@ export default function Drone3D() {
     };
   }, []);
 
-  const isExploded = explode > 0.5;
+  const isExploded = effectiveExplode > 0.5;
 
   return (
     <div className="drone3d__wrap">
@@ -409,7 +661,7 @@ export default function Drone3D() {
           <img src="/images/drone-exploded.jpg" alt="Розібраний FPV-дрон" className="drone3d__fallback" />
         )}
 
-        {loaded && (
+        {showCallouts && (
           <svg className="drone3d__leaders" viewBox={`0 0 ${stageSize.w} ${stageSize.h}`} aria-hidden="true">
             {PARTS.map((p) => {
               const a = anchors[p.key];
@@ -428,7 +680,7 @@ export default function Drone3D() {
           </svg>
         )}
 
-        {loaded && PARTS.map((p) => (
+        {showCallouts && PARTS.map((p) => (
           <Link
             key={p.key}
             to={p.to}
@@ -449,7 +701,7 @@ export default function Drone3D() {
           <button
             type="button"
             className="btn btn--secondary btn--sm"
-            onClick={() => setExplode(isExploded ? 0 : 1)}
+            onClick={() => setManualExplode(isExploded ? 0 : 1)}
           >
             {isExploded ? 'Зібрати' : 'Розібрати'}
           </button>
@@ -458,10 +710,21 @@ export default function Drone3D() {
             min={0}
             max={1}
             step={0.01}
-            value={explode}
-            onChange={(e) => setExplode(Number(e.target.value))}
+            value={effectiveExplode}
+            onChange={(e) => setManualExplode(Number(e.target.value))}
             aria-label="Ступінь розбору 3D-дрона"
           />
+          {manualExplode !== null && (
+            <button
+              type="button"
+              className="link-btn"
+              style={{ fontSize: 11 }}
+              onClick={() => setManualExplode(null)}
+              title="Повернути прив'язку до прокрутки"
+            >
+              Авто
+            </button>
+          )}
         </div>
       </div>
     </div>
