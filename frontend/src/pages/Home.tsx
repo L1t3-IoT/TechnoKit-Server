@@ -31,7 +31,7 @@ export default function Home() {
     };
   }, []);
 
-  const explodedLabelOpacity = Math.max(0, Math.min(1, (scrollProgress - 0.45) / 0.35));
+  const explodedLabelOpacity = Math.max(0, Math.min(1, (scrollProgress - 0.5) / 0.35));
 
   return (
     <>
@@ -46,7 +46,7 @@ export default function Home() {
           >
             <span className="exploded-caption__kicker">Інтерактивна анатомія FPV</span>
             <h2>Кожна деталь на своєму місці</h2>
-            <p className="muted">Натисніть на будь-який компонент на схемі, щоб перейти до сумісних деталей у каталозі.</p>
+            <p className="muted">Натисніть на будь-який компонент, щоб перейти до сумісних деталей у каталозі.</p>
           </div>
         </div>
 
