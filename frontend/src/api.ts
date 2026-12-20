@@ -31,7 +31,56 @@ export type Suggestion = {
   checkId: Check['id']; slot: string; purpose: string; product: { id: number; name: string; category: string } | null;
   priceDeltaCents: number; spec: string; text: string; action: string;
 };
-export type CheckResponse = { report: Report; suggestions: Suggestion[]; wiringChecklist: string[] };
+export type PhysicsResult = {
+  takeoffWeightG: number;
+  partsWeightG: number;
+  estimatedMissingWeightG: number;
+  maxThrustG: number;
+  singleMotorThrustG: number;
+  thrustToWeightRatio: number;
+  hoverThrottlePct: number;
+  batteryWh: number;
+  hoverPowerW: number;
+  electronicsDrawW: number;
+  hoverFlightTimeMin: number;
+  mixedFlightTimeMin: number;
+  legalAlert250g: boolean;
+  legalMessage: string;
+  weightZone: 'under_250' | 'over_250';
+  twrZone: 'red' | 'yellow' | 'green' | 'orange';
+  isEstimated: boolean;
+};
+export type DifficultyBadge = {
+  level: 'plug_and_play' | 'light_soldering' | 'advanced';
+  label: string;
+  detail: string;
+};
+export type ItemStatusDetail = {
+  status: 'ok' | 'warn' | 'fail';
+  badge: string;
+  tooltip: string;
+};
+export type WizardGoal = 'school' | 'freestyle5' | 'cinematic' | 'whoop';
+export type WizardBuildOption = {
+  title: string;
+  subtitle: string;
+  parts: (Omit<Product, 'categorySlug'> & { category: string; quantity: number })[];
+  totalCents: number;
+  weightG: number;
+  flightTimeMin: number;
+  twr: number;
+  difficulty: DifficultyBadge;
+};
+export type CheckResponse = {
+  report: Report;
+  physics: PhysicsResult;
+  difficulty: DifficultyBadge;
+  itemStatuses: Record<string, ItemStatusDetail>;
+  rulesCount: number;
+  extraChecks: Check[];
+  suggestions: Suggestion[];
+  wiringChecklist: string[];
+};
 export type Annotation = { status: Status; text: string; note: string | null } | null;
 export type BuildLine = { product: Product; quantity: number };
 
@@ -66,6 +115,8 @@ export const api = {
   stats: () => request<{ products: number; categories: number; drones: number; voltages: number }>('/stats'),
   check: (items: { productId: number; quantity: number }[]) =>
     request<CheckResponse>('/compat/check', { method: 'POST', body: JSON.stringify({ items }) }),
+  wizard: (payload: { goal: WizardGoal; budgetUsd: number; solderingExperience: boolean }) =>
+    request<{ builds: WizardBuildOption[] }>('/compat/wizard', { method: 'POST', body: JSON.stringify(payload) }),
   annotate: (items: { productId: number; quantity: number }[], productIds: number[]) =>
     request<{ items: Record<number, Annotation> }>('/compat/annotate', { method: 'POST', body: JSON.stringify({ items, productIds }) }),
   hydrate: (items: { productId: number; quantity: number }[]) =>

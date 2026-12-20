@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api, formatPrice, type Check, type CheckResponse, type Status, type Suggestion } from '../api';
 import { Icon, type IconName } from '../icons';
 import Img from '../components/Img';
 import ProductThumb from '../components/ProductThumb';
+import PhysicsDashboard from '../components/PhysicsDashboard';
+import WiringDiagram from '../components/WiringDiagram';
+import BuildWizardModal from '../components/BuildWizardModal';
+import ReadyChecklistDrawer from '../components/ReadyChecklistDrawer';
+import { decodeBuildFromSearch, downloadBuildCsv, encodeBuildToUrl, printBuildSpecSheet } from '../lib/exportBuild';
 import { useAuth } from '../state/auth';
 import { useBuild } from '../state/build';
 
@@ -64,14 +69,32 @@ function StatusCard({ c }: { c: Check }) {
 }
 
 export default function Checker() {
-  const { items, name, serverId, setQuantity, remove, clear, rename, setServerId, add } = useBuild();
+  const { items, name, serverId, setQuantity, remove, clear, rename, setServerId, add, load } = useBuild();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [data, setData] = useState<CheckResponse | null>(null);
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
   const [editing, setEditing] = useState(false);
   const [showList, setShowList] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [checklistOpen, setChecklistOpen] = useState(false);
+
+  // Decode shared URL ?b=...
+  useEffect(() => {
+    const decoded = decodeBuildFromSearch(location.search);
+    if (!decoded || !decoded.items.length) return;
+    api.hydrate(decoded.items)
+      .then((r) => {
+        if (r.items.length) {
+          load(r.items, decoded.name);
+          setMsg('Завантажено збірку за посиланням');
+          navigate('/checker', { replace: true });
+        }
+      })
+      .catch(() => undefined);
+  }, [location.search, load, navigate]);
 
   const payload = useMemo(() => items.map((i) => ({ productId: i.product.id, quantity: i.quantity })), [items]);
   const key = JSON.stringify(payload);
@@ -88,8 +111,9 @@ export default function Checker() {
   const aio = byCat('flight-controllers')?.product.specs.aio === true;
   const slots = SLOTS.filter(([s]) => !(s === 'esc' && aio));
   const extraItems = EXTRA_SLOTS.filter(([s]) => byCat(s));
-  const rest = report?.checks.filter((c) => c.status !== 'fail' && c.status !== 'warn') ?? [];
-  const ordered = report ? [...report.checks.filter((c) => c.status === 'fail'), ...report.checks.filter((c) => c.status === 'warn'), ...rest] : [];
+  const allChecks = report ? [...report.checks, ...(data?.extraChecks ?? [])] : [];
+  const rest = allChecks.filter((c) => c.status !== 'fail' && c.status !== 'warn');
+  const ordered = [...allChecks.filter((c) => c.status === 'fail'), ...allChecks.filter((c) => c.status === 'warn'), ...rest];
 
   const save = async () => {
     if (!user) { navigate('/login?next=/checker'); return; }
@@ -100,24 +124,56 @@ export default function Checker() {
       setMsg('Збірку збережено в «Мої збірки»');
     } catch (e) { setMsg((e as Error).message); }
   };
+
   const apply = async (s: Suggestion) => {
     if (!s.product) { setShowList((v) => !v); return; }
     const r = await api.hydrate([{ productId: s.product.id, quantity: 1 }]);
     if (r.items[0]) add(r.items[0].product);
   };
 
+  const shareUrl = async () => {
+    const url = encodeBuildToUrl(name, items);
+    try {
+      await navigator.clipboard.writeText(url);
+      setMsg('Посилання на збірку скопійовано в буфер обміну!');
+    } catch {
+      setMsg(`Посилання: ${url}`);
+    }
+  };
+
   return (
     <div className="page page--checker">
-      <Link to="/catalog" className="backlink"><Icon name="arrowLeft" /> Назад до каталогу</Link>
+      <div className="checker-top-bar">
+        <Link to="/catalog" className="backlink"><Icon name="arrowLeft" /> Назад до каталогу</Link>
+        <div className="checker-quick-actions">
+          <button type="button" className="btn btn--primary btn--sm" onClick={() => setWizardOpen(true)}>
+            <Icon name="sliders" size={14} /> Майстер підбору
+          </button>
+          <button type="button" className="btn btn--secondary btn--sm" onClick={() => setChecklistOpen(true)}>
+            <Icon name="circleCheck" size={14} /> Чеклист до польоту
+          </button>
+          {items.length > 0 && (
+            <>
+              <button type="button" className="btn btn--secondary btn--sm" onClick={shareUrl}>Поділитися URL</button>
+              <button type="button" className="btn btn--secondary btn--sm" onClick={() => downloadBuildCsv(name, items, data?.physics)}>CSV</button>
+              <button type="button" className="btn btn--secondary btn--sm" onClick={printBuildSpecSheet}>PDF / Друк</button>
+            </>
+          )}
+        </div>
+      </div>
 
       <div className="status-hero">
         <h2>{report?.headline ?? 'Перевірка збірки…'}</h2>
         <p className="muted">{report?.subline ?? ''}</p>
       </div>
       <h1 className="h-checker">Перевірте сумісність деталей</h1>
-      <p className="muted">Звірте кріплення, напругу, пропелери й проводку перед складанням.</p>
+      <p className="muted">Звірте кріплення, напругу, пропелери, фізику польоту й схему підключення перед складанням.</p>
       <div className="notice"><Icon name="info" /><span className="muted">Попередня оцінка за даними каталогу, а не допуск до польоту. Деталі з позначкою «орієнтовні дані» звіряйте з виробником; ціни — орієнтовні, USD.</span></div>
       {error && <p className="error">{error}</p>}
+
+      {data?.physics && data?.difficulty && items.length > 0 && (
+        <PhysicsDashboard physics={data.physics} difficulty={data.difficulty} rulesCount={data.rulesCount} />
+      )}
 
       <div className="toolbar-box">
         {editing ? (
@@ -149,14 +205,30 @@ export default function Checker() {
               );
             }
             const st = report?.rowStatus[slug] ?? 'ok';
-            const firstIssue = report?.checks.find((c) => c.slots.includes(slug) && (c.status === 'warn' || c.status === 'fail' || c.status === 'open'));
+            const itemStatus = data?.itemStatuses?.[slug];
+            const firstIssue = allChecks.find((c) => c.slots.includes(slug) && (c.status === 'warn' || c.status === 'fail' || c.status === 'open'));
             const p = it.product;
             return (
               <div key={slug} className={`prow ${ROW_CLASS[st] ?? ''}`}>
                 <ProductThumb p={p} className="prow__img" />
                 <div className="prow__info">
-                  <div><span className="muted">{label}</span>{firstIssue && <span className="muted prow__marker">/ {firstIssue.title.toLowerCase()}</span>}{!p.verified && <span className="tag-approx">орієнтовні дані</span>}</div>
+                  <div className="prow__badges">
+                    <span className="muted">{label}</span>
+                    {itemStatus && (
+                      <span
+                        className={`status-pill status-pill--${itemStatus.status}`}
+                        title={itemStatus.tooltip}
+                      >
+                        {itemStatus.status === 'ok' ? '🟢' : itemStatus.status === 'warn' ? '🟡' : '🔴'} {itemStatus.badge}
+                      </span>
+                    )}
+                    {firstIssue && <span className="muted prow__marker">/ {firstIssue.title.toLowerCase()}</span>}
+                    {!p.verified && <span className="tag-approx">орієнтовні дані</span>}
+                  </div>
                   <b>{p.name}</b>
+                  {itemStatus && itemStatus.status !== 'ok' && (
+                    <span className={`prow__explain prow__explain--${itemStatus.status}`}>{itemStatus.tooltip}</span>
+                  )}
                   {p.cardSpecs.map((s) => <span key={s.label} className="muted">{s.label}: {s.value}</span>)}
                 </div>
                 <div className="prow__price">
@@ -180,7 +252,7 @@ export default function Checker() {
               <div className="summary__total"><span className="muted">Вартість деталей</span><strong>{formatPrice(report?.totalCents ?? 0)}</strong></div>
             </div>
             <div className="summary__actions">
-              <span className="muted">Без приймача, відеосистеми, проводки й кріплень. Доставка та податки не включені.</span>
+              <span className="muted">Доставка та податки не включені.</span>
               <Link to="/catalog" className="btn btn--primary btn--sm">Обрати ще деталі <Icon name="plus" /></Link>
             </div>
           </div>
@@ -199,12 +271,14 @@ export default function Checker() {
           </div>
           {!items.length && (
             <div className="idle-card">
-              <p className="muted">Збірка порожня. <Link to="/catalog" className="t-accent"><b>Оберіть деталі в каталозі</b></Link> або <Link to="/drones" className="t-accent"><b>почніть із готової збірки</b></Link>.</p>
+              <p className="muted">Збірка порожня. <Link to="/catalog" className="t-accent"><b>Оберіть деталі в каталозі</b></Link>, <button type="button" className="link-btn t-accent" onClick={() => setWizardOpen(true)}><b>запустіть Майстер підбору</b></button> або <Link to="/drones" className="t-accent"><b>почніть із готової збірки</b></Link>.</p>
             </div>
           )}
-          {ordered.map((c) => <StatusCard key={c.id} c={c} />)}
+          {ordered.map((c, idx) => <StatusCard key={`${c.id}-${idx}`} c={c} />)}
         </section>
       </div>
+
+      {items.length > 0 && <WiringDiagram items={items} />}
 
       {!!data?.suggestions.length && (
         <section className="alts">
@@ -237,6 +311,18 @@ export default function Checker() {
         <Icon name="ruler" />
         <div><b>Перед складанням</b><p className="muted">Звірте допуски, проводку, прошивку й виміряний струм із даними виробника. Для стендових тестів зніміть пропелери.</p></div>
       </div>
+
+      {wizardOpen && (
+        <BuildWizardModal
+          onClose={() => setWizardOpen(false)}
+          onSelectBuild={(lines, bName) => {
+            load(lines, bName);
+            setMsg(`Збірку «${bName}» завантажено!`);
+          }}
+        />
+      )}
+
+      {checklistOpen && <ReadyChecklistDrawer onClose={() => setChecklistOpen(false)} />}
     </div>
   );
 }

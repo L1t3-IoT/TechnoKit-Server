@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { parts as seed } from '../db/data/parts.js';
 import { drones } from '../db/data/drones.js';
 import { annotate, checkBuild, defaultQuantity, suggest, type Part } from './compat.js';
+import { evaluateFullBuild, generateWizardBuilds } from './CompatibilityEngine.js';
 
 let id = 0;
 const all: Part[] = seed.map((p) => ({ id: ++id, sku: p.sku, name: p.name, brand: p.brand, category: p.category, priceCents: Math.round(p.priceUsd * 100), quantity: 1, specs: p.specs }));
@@ -63,4 +64,21 @@ const base = build(['FR-IF-NAZGUL5V3']);
 assert.equal(annotate(base, get('MO-TM-V2207V3-1950'))?.status, 'ok');
 assert.equal(annotate(base, get('MO-IF-XING-2806-1300'))?.status, 'fail');
 assert.equal(annotate([], get('MO-TM-V2207V3-1950')), null);
+
+// 10. PhysicsCalculator & CompatibilityEngine
+const full = evaluateFullBuild(build(['FR-IF-NAZGUL5V3', 'MO-TM-V2207V3-1950', 'ESC-SB-BLS55', 'FC-SB-F405V4', 'PR-GF-51466', 'BA-TT-RL5-6S1400']));
+assert.ok(full.physics.takeoffWeightG > 250 && full.physics.legalAlert250g === true);
+assert.ok(full.physics.thrustToWeightRatio > 2);
+assert.ok(full.physics.hoverFlightTimeMin > 3);
+assert.equal(full.itemStatuses['frames']?.status, 'ok');
+assert.equal(full.difficulty.level, 'light_soldering');
+
+// 11. VTX <-> Camera mismatch detection
+const vtxMismatch = evaluateFullBuild(build(['VTX-DJI-O3', 'CAM-CAD-RATEL2']));
+assert.equal(vtxMismatch.itemStatuses['vtx']?.status, 'fail');
+assert.equal(vtxMismatch.itemStatuses['cameras']?.status, 'fail');
+
+// 12. Wizard build generation
+const wiz = generateWizardBuilds('freestyle5', 350, false, all);
+assert.ok(wiz.length >= 2, 'Wizard generates at least 2 builds');
 console.log('Усі тести пройдено');
